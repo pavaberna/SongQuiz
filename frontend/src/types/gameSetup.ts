@@ -21,6 +21,12 @@ export type GameSetupErrorStage =
   | "first_round"
   | "round_voice";
 
+export type ManualSetupValues = {
+  decade: string;
+  genre: string;
+  players: number;
+};
+
 export type GameSetupProps = {
   errorMessage: string | null;
   isPaused: boolean;
@@ -30,6 +36,7 @@ export type GameSetupProps = {
   onCommand: (command: GameCommand) => void;
   onLanguageChange: (language: GameLanguage) => void;
   onSettingsChange: (settings: GameSettings) => void;
+  onManualStart: (values: ManualSetupValues) => void;
   onStart: () => void;
   setupStatus: GameSetupStatus;
   transcript: string | null;

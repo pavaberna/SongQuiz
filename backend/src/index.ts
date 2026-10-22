@@ -755,6 +755,12 @@ app.post(
       const text = await transcribeAudio(file, {
         context: "song_answer",
         language: session.language,
+        songHint: session.currentRound
+          ? {
+              artist: session.currentRound.currentSong.artist,
+              title: session.currentRound.currentSong.title,
+            }
+          : undefined,
       });
       const transcriptionMs = performance.now() - transcriptionStartedAt;
 

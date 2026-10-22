@@ -13,6 +13,7 @@ import { SpeakingVisualizer } from "../../components/ui/SpeakingVisualizer";
 import { StartGameButton } from "../../components/ui/StartGameButton";
 import type { GameSetupProps, GameSetupStatus } from "../../types/gameSetup";
 import { GameControls } from "../gameplay/GameControls";
+import { ManualSetupForm } from "./ManualSetupForm";
 
 const textByLanguage = {
   hu: {
@@ -57,6 +58,7 @@ export function GameSetup({
   language,
   onCommand,
   onLanguageChange,
+  onManualStart,
   onSettingsChange,
   onStart,
   players,
@@ -126,6 +128,12 @@ export function GameSetup({
           <ListeningVisualizer
             isPaused={isPaused}
             label={text.recordingStatus}
+          />
+        ) : isInitialScreen && settings.manualSetup ? (
+          <ManualSetupForm
+            disabled={isBusy}
+            language={language}
+            onSubmit={onManualStart}
           />
         ) : isInitialScreen ? (
           <StartGameButton

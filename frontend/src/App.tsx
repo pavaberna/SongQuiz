@@ -18,6 +18,7 @@ import type { GameRound } from "./types/game";
 import type {
   GameSetupErrorStage,
   GameSetupStatus,
+  ManualSetupValues,
 } from "./types/gameSetup";
 import type { GameLanguage } from "./types/language";
 import { Gameplay } from "./features/gameplay/Gameplay";
@@ -207,38 +208,50 @@ function App() {
     playerCount: number,
     decadeVoiceLineKey: StaticVoiceLineKey,
     signal: AbortSignal,
+    preset?: { decade: string; genre: string },
   ) {
-    const decadeAnswer = await runSetupStep("decade", () =>
-      askUntilValid({
-        language,
-        onStatusChange: setSetupStatus,
-        parseAnswer: parseMusicPeriod,
-        signal,
-        transcriptionContext: "decade",
-        voiceLineKey: decadeVoiceLineKey,
-      }),
-    );
+    let trimmedDecade: string;
+    let trimmedGenre: string;
 
-    const trimmedDecade = decadeAnswer.value;
+    if (preset !== undefined) {
+      trimmedDecade = preset.decade;
+      trimmedGenre = preset.genre;
+      setDecade(trimmedDecade);
+      setGenre(trimmedGenre);
+    } else {
+      const decadeAnswer = await runSetupStep("decade", () =>
+        askUntilValid({
+          language,
+          onStatusChange: setSetupStatus,
+          parseAnswer: parseMusicPeriod,
+          signal,
+          transcriptionContext: "decade",
+          voiceLineKey: decadeVoiceLineKey,
+        }),
+      );
 
-    setDecade(trimmedDecade);
-    setTranscript(decadeAnswer.transcript);
+      trimmedDecade = decadeAnswer.value;
 
-    const genreAnswer = await runSetupStep("genre", () =>
-      askUntilValid({
-        language,
-        onStatusChange: setSetupStatus,
-        parseAnswer: parseTextAnswer,
-        signal,
-        transcriptionContext: "genre",
-        voiceLineKey: "ask_genre",
-      }),
-    );
+      setDecade(trimmedDecade);
+      setTranscript(decadeAnswer.transcript);
 
-    const trimmedGenre = genreAnswer.value;
+      const genreAnswer = await runSetupStep("genre", () =>
+        askUntilValid({
+          language,
+          onStatusChange: setSetupStatus,
+          parseAnswer: parseTextAnswer,
+          signal,
+          transcriptionContext: "genre",
+          voiceLineKey: "ask_genre",
+        }),
+      );
 
-    setGenre(trimmedGenre);
-    setTranscript(genreAnswer.transcript);
+      trimmedGenre = genreAnswer.value;
+
+      setGenre(trimmedGenre);
+      setTranscript(genreAnswer.transcript);
+    }
+
     setSetupStatus("generating");
 
     const gamePromise = runSetupStep("song_generation", () =>
@@ -325,6 +338,39 @@ function App() {
   }
 
   async function handleStart() {
+    await runNewGameSetup(async (signal) => {
+      const playerAnswer = await runSetupStep("player_count", () =>
+        askUntilValid({
+          language,
+          onStatusChange: setSetupStatus,
+          parseAnswer: parsePlayerCount,
+          signal,
+          transcriptionContext: "player_count",
+          voiceLineKey: "welcome_player_count",
+        }),
+      );
+
+      const parsedPlayers = playerAnswer.value;
+
+      setTranscript(playerAnswer.transcript);
+      setPlayers(parsedPlayers);
+      await setupGame(parsedPlayers, "ask_decade", signal);
+    });
+  }
+
+  async function handleManualStart(values: ManualSetupValues) {
+    await runNewGameSetup(async (signal) => {
+      setPlayers(values.players);
+      await setupGame(values.players, "ask_decade", signal, {
+        decade: values.decade,
+        genre: values.genre,
+      });
+    });
+  }
+
+  async function runNewGameSetup(
+    setup: (signal: AbortSignal) => Promise<void>,
+  ) {
     isStartingNewGameRef.current = true;
     unlockAudioRecording();
     unlockSoundEffectPlayback();
@@ -345,26 +391,7 @@ function App() {
     setIsRestoredGamePaused(false);
 
     try {
-      const playerAnswer = await runSetupStep("player_count", () =>
-        askUntilValid({
-          language,
-          onStatusChange: setSetupStatus,
-          parseAnswer: parsePlayerCount,
-          signal: setupController.signal,
-          transcriptionContext: "player_count",
-          voiceLineKey: "welcome_player_count",
-        }),
-      );
-
-      const parsedPlayers = playerAnswer.value;
-
-      setTranscript(playerAnswer.transcript);
-      setPlayers(parsedPlayers);
-      await setupGame(
-        parsedPlayers,
-        "ask_decade",
-        setupController.signal,
-      );
+      await setup(setupController.signal);
     } catch (error) {
       if (isSetupCancelled(error)) {
         return;
@@ -495,6 +522,7 @@ function App() {
           onCommand={handleSetupCommand}
           onLanguageChange={setLanguage}
           onSettingsChange={setSettings}
+          onManualStart={handleManualStart}
           onStart={handleStart}
           setupStatus={setupStatus}
           transcript={transcript}

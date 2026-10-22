@@ -1,4 +1,3 @@
-import { GoogleGenAI } from "@google/genai";
 import { buildSongMetadataCorrectionPrompt } from "../prompts/songMetadataCorrectionPrompt";
 import { songMetadataCorrectionSchema } from "../schemas/songMetadataCorrectionSchema";
 import type {
@@ -6,24 +5,20 @@ import type {
   YoutubeVideoMatch,
 } from "../types/youtube";
 
-const GEMINI_MODEL = "gemini-3.1-flash-lite";
+import {
+  GEMINI_LIGHT_FALLBACK_MODEL,
+  generateTextWithFallback,
+} from "./geminiClient";
 
 export async function correctSongMetadata(
   song: FindYoutubeVideoParams,
   video: YoutubeVideoMatch,
 ): Promise<FindYoutubeVideoParams> {
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is missing.");
-  }
-
-  const ai = new GoogleGenAI({ apiKey });
   const prompt = buildSongMetadataCorrectionPrompt(song, video);
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
+  const response = await generateTextWithFallback({
     contents: prompt,
+    fallbackModel: GEMINI_LIGHT_FALLBACK_MODEL,
     config: {
       responseJsonSchema: songMetadataCorrectionSchema,
       responseMimeType: "application/json",

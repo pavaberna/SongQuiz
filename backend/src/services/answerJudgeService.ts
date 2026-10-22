@@ -1,9 +1,16 @@
 import { buildAnswerJudgePrompt } from "../prompts/answerJudgePrompt";
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { ThinkingLevel } from "@google/genai";
 import { answerJudgeResponseSchema } from "../schemas/answerJudgeSchema";
 import { JudgeSongAnswerParams, JudgeSongAnswerResult } from "../types/answer";
 
-const GEMINI_MODEL = "gemini-3.1-flash-lite";
+import {
+  GEMINI_LIGHT_FALLBACK_MODEL,
+  generateTextWithFallback,
+} from "./geminiClient";
+
+// Players wait for the verdict, so do not retry for long.
+const JUDGE_RETRY_DELAY_MS = 500;
+const JUDGE_MAX_TOTAL_MS = 8000;
 
 export async function judgeSongAnswer(
   params: JudgeSongAnswerParams,
@@ -18,17 +25,13 @@ export async function judgeSongAnswer(
     return exactResult;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is missing.");
-  }
-  const ai = new GoogleGenAI({ apiKey });
   const prompt = buildAnswerJudgePrompt(params);
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
+  const response = await generateTextWithFallback({
     contents: prompt,
+    fallbackModel: GEMINI_LIGHT_FALLBACK_MODEL,
+    maxTotalMs: JUDGE_MAX_TOTAL_MS,
+    retryDelayMs: JUDGE_RETRY_DELAY_MS,
     config: {
       maxOutputTokens: 150,
       responseJsonSchema: answerJudgeResponseSchema,

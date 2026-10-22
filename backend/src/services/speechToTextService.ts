@@ -3,7 +3,8 @@ import OpenAI, { toFile } from "openai";
 import { getTranscriptionPrompt } from "../prompts/transcriptionPrompt";
 import type { TranscriptionOptions, UploadedAudioFile } from "../types/speech";
 
-const SPEECH_TO_TEXT_MODEL = "gpt-4o-transcribe";
+const SPEECH_TO_TEXT_MODEL =
+  process.env.SPEECH_TO_TEXT_MODEL?.trim() || "gpt-4o-transcribe";
 
 export async function transcribeAudio(
   file: UploadedAudioFile,
@@ -31,7 +32,11 @@ export async function transcribeAudio(
     file: audioFile,
     ...languageOptions,
     model: SPEECH_TO_TEXT_MODEL,
-    prompt: getTranscriptionPrompt(options.language, options.context),
+    prompt: getTranscriptionPrompt(
+      options.language,
+      options.context,
+      options.songHint,
+    ),
   });
 
   console.info(

@@ -10,7 +10,8 @@
     "build": "npm run clean && tsc && node dist/scripts/copyAssets.js",
     "start": "node dist/index.js",
     "studio": "cross-env BROWSER=none prisma studio",
-    "repair:track-metadata": "npm run build && node dist/scripts/repairTrackMetadata.js"
+    "repair:track-metadata": "npm run build && node dist/scripts/repairTrackMetadata.js",
+    "enrich:scraper": "npm run build && node dist/scripts/enrichDbWithScraper.js"
   },
   "keywords": [],
   "author": "",

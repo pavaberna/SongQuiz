@@ -1,4 +1,3 @@
-import { GoogleGenAI } from "@google/genai";
 import {
   SONG_GENERATION_BUFFER_MULTIPLIER,
   MAX_HUNGARIAN_SONG_RATIO,
@@ -18,8 +17,12 @@ import {
   type SongReference,
 } from "./songHistoryStore";
 import { randomUUID } from "node:crypto";
+import {
+  GEMINI_PRIMARY_MODEL,
+  GEMINI_SONG_LIST_FALLBACK_MODEL,
+  generateTextWithFallback,
+} from "./geminiClient";
 
-const GEMINI_MODEL = "gemini-3.1-flash-lite";
 const CURATION_FOCUSES = [
   "Balance radio hits, fan favourites, and overlooked tracks.",
   "Prefer recognizable songs that are not always the first obvious quiz choice.",
@@ -58,12 +61,6 @@ export async function generateSongList(
   params: GenerateSongListParams,
   excludedSongs: SongReference[] = [],
 ): Promise<GeneratedSong[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is missing.");
-  }
-
   if (!Number.isInteger(params.players) || params.players < 1) {
     throw new Error("Invalid number of players.");
   }
@@ -82,7 +79,6 @@ export async function generateSongList(
   const curationFocus =
     CURATION_FOCUSES[Math.floor(Math.random() * CURATION_FOCUSES.length)];
 
-  const ai = new GoogleGenAI({ apiKey });
   const prompt = buildSongListPrompt({
     ...params,
     curationFocus,
@@ -95,12 +91,12 @@ export async function generateSongList(
   });
 
   console.log(
-    `Generating ${generatedSongCount} songs, including ${hungarianSongCount} Hungarian songs, for ${targetSongCount} required playable songs with ${GEMINI_MODEL}...`,
+    `Generating ${generatedSongCount} songs, including ${hungarianSongCount} Hungarian songs, for ${targetSongCount} required playable songs with ${GEMINI_PRIMARY_MODEL}...`,
   );
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
+  const response = await generateTextWithFallback({
     contents: prompt,
+    fallbackModel: GEMINI_SONG_LIST_FALLBACK_MODEL,
     config: {
       responseJsonSchema: buildSongListResponseSchema(generatedSongCount),
       responseMimeType: "application/json",

@@ -31,9 +31,25 @@ const transcriptionPrompts: Record<
   },
 };
 
+const songHintTemplates: Record<GameLanguage, (hint: SongHint) => string> = {
+  hu: ({ artist, title }) =>
+    ` A játékos valószínűleg magyar mondatban, de angol vagy magyar előadót és dalcímet említ. Lehetséges szavak, helyesírással: ${artist}; ${title}. Csak akkor használd ezeket, ha ténylegesen elhangzanak; ne találj ki szavakat.`,
+  en: ({ artist, title }) =>
+    ` The player may name an artist and song title in English or Hungarian. Possible words, with spelling: ${artist}; ${title}. Only use them if they are actually spoken; do not invent words.`,
+};
+
+type SongHint = { artist: string; title: string };
+
 export function getTranscriptionPrompt(
   language: GameLanguage,
   context: TranscriptionContext,
+  songHint?: SongHint,
 ): string {
-  return transcriptionPrompts[language][context];
+  const basePrompt = transcriptionPrompts[language][context];
+
+  if (context !== "song_answer" || songHint === undefined) {
+    return basePrompt;
+  }
+
+  return basePrompt + songHintTemplates[language](songHint);
 }

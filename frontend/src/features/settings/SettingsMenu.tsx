@@ -31,6 +31,7 @@ const textByLanguage = {
     clearLog: "Napló törlése",
     downloadLog: "Napló letöltése",
     hungarianOnly: "Mind",
+    manualSetup: "Indítás gombokkal (hang nélkül)",
     mixed: "Vegyes",
     musicOrigin: "Magyar zenék",
     playAnswerSoundEffects: "Válaszeffektek",
@@ -47,6 +48,7 @@ const textByLanguage = {
     clearLog: "Clear log",
     downloadLog: "Download log",
     hungarianOnly: "All",
+    manualSetup: "Start with buttons (no voice)",
     mixed: "Mixed",
     musicOrigin: "Hungarian songs",
     playAnswerSoundEffects: "Answer sound effects",
@@ -204,6 +206,21 @@ export function SettingsMenu({
               <span>{MAX_SONGS_PER_PLAYER}</span>
             </div>
           </div>
+
+          <label className="mt-5 flex cursor-pointer items-center justify-between gap-4 border-t border-neutral-800 pt-4 text-sm font-bold text-neutral-200">
+            <span>{text.manualSetup}</span>
+            <input
+              checked={settings.manualSetup}
+              className="h-5 w-5 shrink-0 cursor-pointer accent-fuchsia-500"
+              onChange={(event) =>
+                onChange({
+                  ...settings,
+                  manualSetup: event.target.checked,
+                })
+              }
+              type="checkbox"
+            />
+          </label>
 
           <label className="mt-5 flex cursor-pointer items-center justify-between gap-4 border-t border-neutral-800 pt-4 text-sm font-bold text-neutral-200">
             <span>{text.playRules}</span>

@@ -280,11 +280,23 @@ async function findYoutubeVideoUsingFallbackSearch(
   );
 }
 
+export async function findYoutubeVideoUsingScraperOnly(
+  params: FindYoutubeVideoParams,
+): Promise<YoutubeSongMatch> {
+  const query = `${params.artist} ${params.title} official audio`;
+
+  return findYoutubeVideoUsingFallbackSearch(params, query);
+}
+
 export async function isYoutubeVideoEmbeddable(
   youtubeId: string,
 ): Promise<boolean> {
   try {
     await axios.get("https://www.youtube.com/oembed", {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+      },
       params: {
         format: "json",
         url: `https://www.youtube.com/watch?v=${youtubeId}`,
@@ -305,15 +317,31 @@ async function selectMatchingVideo(
   verifyEmbeddable?: (youtubeId: string) => Promise<boolean>,
 ): Promise<YoutubeSongMatch> {
   let correctionAttempted = false;
+  const rejectionReasons: string[] = [];
+
+  if (videoMatches.length === 0) {
+    rejectionReasons.push(
+      "no candidate videos survived the duration/field filter",
+    );
+  }
 
   for (const videoMatch of videoMatches) {
     const validation = validateSongVideo(params, videoMatch);
 
-    if (validation.blocked || !validation.artistMatches) {
+    if (validation.blocked) {
+      rejectionReasons.push(
+        `"${videoMatch.videoTitle}" -> blocked word in title`,
+      );
+      continue;
+    }
+
+    if (!validation.artistMatches) {
+      rejectionReasons.push(`"${videoMatch.videoTitle}" -> artist mismatch`);
       continue;
     }
 
     if (verifyEmbeddable && !(await verifyEmbeddable(videoMatch.youtubeId))) {
+      rejectionReasons.push(`"${videoMatch.videoTitle}" -> not embeddable`);
       continue;
     }
 
@@ -349,7 +377,13 @@ async function selectMatchingVideo(
         ...params,
       };
     }
+
+    rejectionReasons.push(`"${videoMatch.videoTitle}" -> title mismatch`);
   }
 
-  throw new Error(`No matching playable YouTube video found for: ${query}`);
+  const reasonSummary = rejectionReasons.slice(0, 5).join("; ");
+
+  throw new Error(
+    `No matching playable YouTube video found for: ${query}${reasonSummary ? ` (${reasonSummary})` : ""}`,
+  );
 }
