@@ -213,7 +213,18 @@ function convertShortDecade(shortDecade: number): string | null {
   return `${fullDecade}s`;
 }
 
-export function parseMusicPeriod(transcript: string): string | null {
+type ParseMusicPeriodOptions = {
+  /**
+   * Typed input (manual setup form). A bare "2000" is ambiguous only in speech,
+   * where the transcriber sometimes drops "húsz" from "kétezer húsz".
+   */
+  typed?: boolean;
+};
+
+export function parseMusicPeriod(
+  transcript: string,
+  options: ParseMusicPeriodOptions = {},
+): string | null {
   const words = normalizeTranscript(transcript);
 
   for (let index = 0; index < words.length; index++) {
@@ -229,7 +240,7 @@ export function parseMusicPeriod(transcript: string): string | null {
     }
 
     const isAmbiguousNumericTwoThousand =
-      numericValue === 2000 && words.length === 1;
+      numericValue === 2000 && words.length === 1 && !options.typed;
 
     if (isAmbiguousNumericTwoThousand) {
       return null;

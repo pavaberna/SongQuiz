@@ -164,7 +164,9 @@ export function ManualSetupForm({
     }
 
     const parsedDecade =
-      decade.trim() === "" ? "mixed" : parseMusicPeriod(decade);
+      decade.trim() === ""
+        ? "mixed"
+        : parseMusicPeriod(decade, { typed: true });
 
     if (parsedDecade === null) {
       setDecadeError(true);
