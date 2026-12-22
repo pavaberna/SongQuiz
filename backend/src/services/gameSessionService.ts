@@ -532,6 +532,8 @@ export async function submitAnswer(
         judgeResult,
         audio,
         currentRound.currentSong,
+        answer,
+        isArtistMode,
       );
       judgeResult = isArtistMode
         ? toTitleOnlyResult(opinion.result)
@@ -872,11 +874,15 @@ async function addAudioJudgeOpinion(
   textResult: JudgeSongAnswerResult,
   audio: AnswerAudio,
   song: { artist: string; title: string },
+  transcript: string,
+  titleOnly: boolean,
 ): Promise<{ result: JudgeSongAnswerResult; audioJudge: AudioJudgeOutcome }> {
   try {
     const audioResult = await judgeSongAnswerFromAudio({
       audio: audio.buffer,
       audioMimeType: audio.mimeType,
+      transcript,
+      titleOnly,
       correctArtist: song.artist,
       correctTitle: song.title,
     });

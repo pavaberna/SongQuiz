@@ -1,8 +1,8 @@
-import { buildAnswerAudioJudgePrompt } from "../prompts/answerAudioJudgePrompt";
+import { buildAnswerAudioListenPrompt } from "../prompts/answerAudioJudgePrompt";
 import { buildAnswerJudgePrompt } from "../prompts/answerJudgePrompt";
 import { ThinkingLevel } from "@google/genai";
 import {
-  answerAudioJudgeResponseSchema,
+  answerAudioListenResponseSchema,
   answerJudgeResponseSchema,
 } from "../schemas/answerJudgeSchema";
 import {
@@ -68,17 +68,12 @@ export async function judgeSongAnswerFromAudio(
   params: JudgeSongAnswerFromAudioParams,
 ): Promise<JudgeSongAnswerResult> {
   const startedAt = performance.now();
-  const prompt = buildAnswerAudioJudgePrompt({
-    correctArtist: params.correctArtist,
-    correctTitle: params.correctTitle,
-  });
-
   const response = await generateTextWithFallback({
     contents: [
       {
         role: "user",
         parts: [
-          { text: prompt },
+          { text: buildAnswerAudioListenPrompt() },
           {
             inlineData: {
               data: params.audio.toString("base64"),
@@ -92,33 +87,66 @@ export async function judgeSongAnswerFromAudio(
     maxTotalMs: AUDIO_JUDGE_MAX_TOTAL_MS,
     retryDelayMs: JUDGE_RETRY_DELAY_MS,
     config: {
-      maxOutputTokens: 300,
-      responseJsonSchema: answerAudioJudgeResponseSchema,
+      maxOutputTokens: 200,
+      responseJsonSchema: answerAudioListenResponseSchema,
       responseMimeType: "application/json",
       thinkingConfig: {
         thinkingLevel: ThinkingLevel.MINIMAL,
       },
     },
   });
+  const heardText = readHeardText(response.text);
+  const noPoints = (reason: string): JudgeSongAnswerResult => ({
+    artistCorrect: false,
+    titleCorrect: false,
+    perfectMatch: false,
+    reason,
+    source: "gemini_audio",
+    model: response.model,
+    durationMs: Math.round(performance.now() - startedAt),
+  });
+
+  if (heardText === "") {
+    return noPoints('Heard: "". Nothing audible.');
+  }
+
+  // The text judge already judged these words.
+  if (
+    normalizeAnswerWords(heardText).join(" ") ===
+    normalizeAnswerWords(params.transcript).join(" ")
+  ) {
+    return noPoints(`Heard: "${heardText}". Same as the transcript.`);
+  }
+
+  const judged =
+    (params.titleOnly
+      ? judgeTitleOnlyLocally(heardText, params.correctTitle)
+      : null) ??
+    (await judgeSongAnswer({
+      playerAnswer: heardText,
+      correctArtist: params.correctArtist,
+      correctTitle: params.correctTitle,
+    }));
   const durationMs = Math.round(performance.now() - startedAt);
-  const result = parseJudgeResponse(response.text, "gemini_audio");
-  result.reason = `${describeHeardAnswer(response.text)}${result.reason}`;
 
   console.info(
-    `[timing] audio answer judge total=${durationMs}ms model=${response.model} artist=${result.artistCorrect} title=${result.titleCorrect} perfect=${result.perfectMatch}`,
+    `[timing] audio answer judge total=${durationMs}ms model=${response.model} artist=${judged.artistCorrect} title=${judged.titleCorrect} perfect=${judged.perfectMatch}`,
   );
 
-  return { ...result, model: response.model, durationMs };
+  return {
+    ...judged,
+    reason: `Heard: "${heardText}". ${judged.reason}`,
+    source: "gemini_audio",
+    model: `${response.model} + ${judged.model ?? "local"}`,
+    durationMs,
+  };
 }
 
-/** "Heard: <artist> / <title>. " for the log, from the audio judge's answer. */
-function describeHeardAnswer(responseText: string | undefined): string {
+function readHeardText(responseText: string | undefined): string {
   try {
     const parsed = JSON.parse(responseText ?? "{}") as Record<string, unknown>;
-    const artist = typeof parsed.heardArtist === "string" ? parsed.heardArtist : "";
-    const title = typeof parsed.heardTitle === "string" ? parsed.heardTitle : "";
 
-    return `Heard: "${artist}" / "${title}". `;
+    return typeof parsed.heardText === "string" ? parsed.heardText.trim() : "";
   } catch {
     return "";
   }

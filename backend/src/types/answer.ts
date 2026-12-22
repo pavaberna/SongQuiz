@@ -9,6 +9,10 @@ export type JudgeSongAnswerParams = {
 export type JudgeSongAnswerFromAudioParams = {
   audio: Buffer;
   audioMimeType: string;
+  /** The speech-to-text result, already judged: the same words are not judged again. */
+  transcript: string;
+  /** Artist mode: only the title counts. */
+  titleOnly?: boolean;
   correctArtist: string;
   correctTitle: string;
 };
