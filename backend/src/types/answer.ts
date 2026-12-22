@@ -6,11 +6,29 @@ export type JudgeSongAnswerParams = {
   correctTitle: string;
 };
 
+export type JudgeSongAnswerFromAudioParams = {
+  audio: Buffer;
+  audioMimeType: string;
+  correctArtist: string;
+  correctTitle: string;
+};
+
+export type JudgeSource = "skip" | "local" | "gemini_text" | "gemini_audio";
+
 export type JudgeSongAnswerResult = {
   artistCorrect: boolean;
   titleCorrect: boolean;
   perfectMatch: boolean;
   reason: string;
+  /** Which judge decided the points. */
+  source?: JudgeSource;
+  /** The audio judge's explanation, when it ran. */
+  audioReason?: string;
+};
+
+export type AnswerAudio = {
+  buffer: Buffer;
+  mimeType: string;
 };
 
 export type SubmitAnswerResult = {
@@ -18,12 +36,7 @@ export type SubmitAnswerResult = {
   playerId: number;
   pointsAwarded: number;
   skipped: boolean;
-  judgeResult: {
-    artistCorrect: boolean;
-    titleCorrect: boolean;
-    perfectMatch: boolean;
-    reason: string;
-  };
+  judgeResult: JudgeSongAnswerResult;
   correctAnswer: {
     artist: string;
     title: string;

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RotateCcw, Square } from "lucide-react";
+import { Button } from "../../components/ui/Button";
 import { SongPlayer } from "./SongPlayer";
 import type { SubmitAudioAnswerResponse } from "../../types/answer";
 import type { GameplayPhase, GameplayProps } from "../../types/gameplay";
@@ -51,6 +53,9 @@ const textByLanguage = {
     resume: "Folytatás",
     stop: "Stop",
     newGame: "Újra",
+    playAgainQuestion: "Szeretnétek új játékot kezdeni?",
+    yes: "Igen",
+    no: "Nem",
     position: "Helyezés",
     pointUnit: "pont",
     score: "Pontszám",
@@ -74,6 +79,9 @@ const textByLanguage = {
     resume: "Resume",
     stop: "End game",
     newGame: "Restart",
+    playAgainQuestion: "Would you like to start a new game?",
+    yes: "Yes",
+    no: "No",
     position: "Place",
     pointUnit: "points",
     score: "Score",
@@ -316,7 +324,11 @@ export function Gameplay({
 
       answerResponseRef.current = response;
       setAnswerResponse(response);
-      if (!response.result.judgeResult.perfectMatch) {
+      // Also log perfect matches that only the audio judge found.
+      if (
+        !response.result.judgeResult.perfectMatch ||
+        response.result.judgeResult.source === "gemini_audio"
+      ) {
         saveGameLogEntry({
           createdAt: new Date().toISOString(),
           kind: "answer",
@@ -398,12 +410,17 @@ export function Gameplay({
         response.voice,
         replayController.signal,
       );
-      await playVoiceLine(
-        language,
-        "ask_play_again",
-        replayController.signal,
-      );
+      if (settings.manualSetup) {
+        // Button control: the Yes/No buttons answer the question instead of the microphone.
+        await playVoiceLine(
+          language,
+          "ask_play_again",
+          replayController.signal,
+        );
+        return;
+      }
 
+      // Asks the question itself, so the microphone can open while it plays.
       const replayResponse = await listenForReplayDecision(
         language,
         replayController.signal,
@@ -451,13 +468,15 @@ export function Gameplay({
       <AppHeader
         centerContent={
           phase === "finished" ? (
-            <GameEndControls
-              disabled={isCommandPending}
-              newGameLabel={text.newGame}
-              onEnd={() => void handleControlCommand("end")}
-              onNewGame={() => void handlePlayAgain()}
-              stopLabel={text.stop}
-            />
+            settings.manualSetup ? undefined : (
+              <GameEndControls
+                disabled={isCommandPending}
+                newGameLabel={text.newGame}
+                onEnd={() => void handleControlCommand("end")}
+                onNewGame={() => void handlePlayAgain()}
+                stopLabel={text.stop}
+              />
+            )
           ) : (
             <GameControls
               disabled={
@@ -550,6 +569,38 @@ export function Gameplay({
                 position: text.position,
               }}
             />
+
+            {settings.manualSetup && (
+              <div className="flex w-full max-w-[480px] flex-col items-center gap-4 rounded-2xl border border-cyan-400/30 bg-neutral-950/80 px-5 py-5 text-center shadow-[0_0_30px_rgba(6,182,212,0.16)] backdrop-blur">
+                <p className="text-lg font-black text-white">
+                  {text.playAgainQuestion}
+                </p>
+
+                <div className="flex w-full gap-3">
+                  <Button
+                    className="min-w-0 flex-1"
+                    disabled={isCommandPending}
+                    onClick={() => void handleControlCommand("end")}
+                    title={text.no}
+                    variant="ghost"
+                  >
+                    <Square size={20} />
+                    <span>{text.no}</span>
+                  </Button>
+
+                  <Button
+                    className="min-w-0 flex-1"
+                    disabled={isCommandPending}
+                    onClick={() => void handlePlayAgain()}
+                    title={text.yes}
+                    variant="secondary"
+                  >
+                    <RotateCcw size={20} />
+                    <span>{text.yes}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

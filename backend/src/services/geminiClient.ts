@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import type { GenerateContentConfig } from "@google/genai";
+import type { ContentListUnion, GenerateContentConfig } from "@google/genai";
 
 export const GEMINI_PRIMARY_MODEL =
   process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
@@ -21,7 +21,7 @@ const RETRYABLE_NETWORK_CODES = new Set([
 
 type GenerateWithFallbackParams = {
   config?: GenerateContentConfig;
-  contents: string;
+  contents: ContentListUnion;
   fallbackModel: string;
   /** Wait before the single retry on the same model. */
   retryDelayMs?: number;

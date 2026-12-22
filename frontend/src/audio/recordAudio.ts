@@ -27,17 +27,7 @@ export function unlockAudioRecording(): void {
   }
 }
 
-export async function recordAudio(
-  options: RecordAudioOptions,
-): Promise<AudioRecordingResult> {
-  const {
-    initialSpeechTimeoutMs,
-    maximumDurationMs,
-    playMicrophoneOffSound = true,
-    signal,
-    silenceAfterSpeechMs,
-  } = options;
-
+function assertRecordingSupported(): void {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("Audio recording is not supported by this browser.");
   }
@@ -48,17 +38,49 @@ export async function recordAudio(
   ) {
     throw new Error("WebM audio recording is not supported.");
   }
+}
+
+/**
+ * Opens the microphone ahead of time, so a recording can start instantly
+ * (and the browser's automatic gain control has already settled).
+ * The caller owns the stream and must stop its tracks when done.
+ */
+export async function openMicrophone(): Promise<MediaStream> {
+  assertRecordingSupported();
+
+  return navigator.mediaDevices.getUserMedia({ audio: true });
+}
+
+export async function recordAudio(
+  options: RecordAudioOptions,
+): Promise<AudioRecordingResult> {
+  const {
+    initialSpeechTimeoutMs,
+    maximumDurationMs,
+    playMicrophoneOffSound = true,
+    playMicrophoneOnSound = true,
+    signal,
+    silenceAfterSpeechMs,
+    speechDetectionDelayMs = 0,
+    stream: providedStream,
+  } = options;
+
+  assertRecordingSupported();
 
   if (signal?.aborted) {
     throw new Error("Audio recording was cancelled.");
   }
 
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: true,
-  });
+  const stream =
+    providedStream ??
+    (await navigator.mediaDevices.getUserMedia({
+      audio: true,
+    }));
 
   try {
-    await playSoundEffectSafely("microphone_on", { signal });
+    if (playMicrophoneOnSound) {
+      await playSoundEffectSafely("microphone_on", { signal });
+    }
 
     const chunks: Blob[] = [];
     const recorder = new MediaRecorder(stream, {
@@ -119,7 +141,10 @@ export async function recordAudio(
         const elapsedTime = currentTime - recordingStartedAt;
         const currentAudioLevel = getCurrentAudioLevel();
 
-        if (currentAudioLevel >= SPEECH_LEVEL_THRESHOLD) {
+        if (
+          elapsedTime >= speechDetectionDelayMs &&
+          currentAudioLevel >= SPEECH_LEVEL_THRESHOLD
+        ) {
           speechDetected = true;
           lastSpeechAt = currentTime;
         }
@@ -200,7 +225,9 @@ export async function recordAudio(
       }
     });
   } finally {
-    stream.getTracks().forEach((track) => track.stop());
+    if (providedStream === undefined) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
 
     if (playMicrophoneOffSound) {
       await playSoundEffectSafely("microphone_off");

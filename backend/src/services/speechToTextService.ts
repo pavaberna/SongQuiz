@@ -32,11 +32,7 @@ export async function transcribeAudio(
     file: audioFile,
     ...languageOptions,
     model: SPEECH_TO_TEXT_MODEL,
-    prompt: getTranscriptionPrompt(
-      options.language,
-      options.context,
-      options.songHint,
-    ),
+    prompt: getTranscriptionPrompt(options.language, options.context),
   });
 
   console.info(

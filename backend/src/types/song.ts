@@ -31,6 +31,17 @@ export type StoredSong = GeneratedSong & {
   youtubeId: string | null;
   duration: number | null;
   viewCount: number | null;
+  /** Set when the YouTube lookup failed, so it is not tried again. */
+  youtubeLookupFailed?: boolean;
+};
+
+export type SongListRefillSource = "knowledge" | "web_search";
+
+export type GenerateSongListOptions = {
+  /** Songs needed instead of players * songsPerPlayer, e.g. for a refill. */
+  targetSongCount?: number;
+  /** Let Gemini verify the songs with Google Search. */
+  useWebSearch?: boolean;
 };
 
 export type CurrentSongListFile = {
@@ -39,6 +50,8 @@ export type CurrentSongListFile = {
   generatedSongCount: number;
   request: GenerateSongListParams;
   songs: StoredSong[];
+  /** Refill rounds already done for this list, by source. */
+  refills?: Partial<Record<SongListRefillSource, number>>;
 };
 
 export type PlayedSongHistoryEntry = {

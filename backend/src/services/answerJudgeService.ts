@@ -1,7 +1,12 @@
+import { buildAnswerAudioJudgePrompt } from "../prompts/answerAudioJudgePrompt";
 import { buildAnswerJudgePrompt } from "../prompts/answerJudgePrompt";
 import { ThinkingLevel } from "@google/genai";
 import { answerJudgeResponseSchema } from "../schemas/answerJudgeSchema";
-import { JudgeSongAnswerParams, JudgeSongAnswerResult } from "../types/answer";
+import {
+  JudgeSongAnswerFromAudioParams,
+  JudgeSongAnswerParams,
+  JudgeSongAnswerResult,
+} from "../types/answer";
 
 import {
   GEMINI_LIGHT_FALLBACK_MODEL,
@@ -11,6 +16,8 @@ import {
 // Players wait for the verdict, so do not retry for long.
 const JUDGE_RETRY_DELAY_MS = 500;
 const JUDGE_MAX_TOTAL_MS = 8000;
+// The audio judge only runs after the text judge, so keep its budget tighter.
+const AUDIO_JUDGE_MAX_TOTAL_MS = 6000;
 
 export async function judgeSongAnswer(
   params: JudgeSongAnswerParams,
@@ -41,7 +48,95 @@ export async function judgeSongAnswer(
       },
     },
   });
-  const rawText = response.text?.trim();
+  const result = parseJudgeResponse(response.text, "gemini_text");
+
+  console.info(
+    `[timing] answer judge total=${Math.round(performance.now() - startedAt)}ms source=gemini`,
+  );
+
+  return result;
+}
+
+/**
+ * Second opinion from the recorded audio. Used when the transcript may have
+ * dropped or misheard words. The correct answer is never given to the
+ * speech-to-text model, only to this judge, which decides but does not write
+ * the transcript.
+ */
+export async function judgeSongAnswerFromAudio(
+  params: JudgeSongAnswerFromAudioParams,
+): Promise<JudgeSongAnswerResult> {
+  const startedAt = performance.now();
+  const prompt = buildAnswerAudioJudgePrompt({
+    correctArtist: params.correctArtist,
+    correctTitle: params.correctTitle,
+  });
+
+  const response = await generateTextWithFallback({
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: prompt },
+          {
+            inlineData: {
+              data: params.audio.toString("base64"),
+              mimeType: params.audioMimeType,
+            },
+          },
+        ],
+      },
+    ],
+    fallbackModel: GEMINI_LIGHT_FALLBACK_MODEL,
+    maxTotalMs: AUDIO_JUDGE_MAX_TOTAL_MS,
+    retryDelayMs: JUDGE_RETRY_DELAY_MS,
+    config: {
+      maxOutputTokens: 200,
+      responseJsonSchema: answerJudgeResponseSchema,
+      responseMimeType: "application/json",
+      thinkingConfig: {
+        thinkingLevel: ThinkingLevel.MINIMAL,
+      },
+    },
+  });
+  const result = parseJudgeResponse(response.text, "gemini_audio");
+
+  console.info(
+    `[timing] audio answer judge total=${Math.round(performance.now() - startedAt)}ms model=${response.model} artist=${result.artistCorrect} title=${result.titleCorrect} perfect=${result.perfectMatch}`,
+  );
+
+  return result;
+}
+
+/**
+ * The audio judge can only add what the transcript missed: each field is
+ * true if either judge found it.
+ */
+export function mergeJudgeResults(
+  textResult: JudgeSongAnswerResult,
+  audioResult: JudgeSongAnswerResult,
+): JudgeSongAnswerResult {
+  const merged: JudgeSongAnswerResult = {
+    artistCorrect: textResult.artistCorrect || audioResult.artistCorrect,
+    titleCorrect: textResult.titleCorrect || audioResult.titleCorrect,
+    perfectMatch: textResult.perfectMatch || audioResult.perfectMatch,
+    reason: textResult.reason,
+    source: textResult.source,
+    audioReason: audioResult.reason,
+  };
+
+  if (calculateAnswerPoints(merged) > calculateAnswerPoints(textResult)) {
+    merged.source = "gemini_audio";
+  }
+
+  return merged;
+}
+
+function parseJudgeResponse(
+  responseText: string | undefined,
+  source: JudgeSongAnswerResult["source"],
+): JudgeSongAnswerResult {
+  const rawText = responseText?.trim();
   if (!rawText) {
     throw new Error("No response from Gemini API.");
   }
@@ -64,18 +159,17 @@ export async function judgeSongAnswer(
     throw new Error("Invalid answer judge response from Gemini.");
   }
 
-  const result = {
-    artistCorrect: parsed.artistCorrect,
-    titleCorrect: parsed.titleCorrect,
+  // A perfect match also needs the basic matches, whatever the model says.
+  const artistCorrect = parsed.artistCorrect || parsed.fullArtistMatch;
+  const titleCorrect = parsed.titleCorrect || parsed.fullTitleMatch;
+
+  return {
+    artistCorrect,
+    titleCorrect,
     perfectMatch: parsed.fullArtistMatch && parsed.fullTitleMatch,
     reason: parsed.reason,
+    source,
   };
-
-  console.info(
-    `[timing] answer judge total=${Math.round(performance.now() - startedAt)}ms source=gemini`,
-  );
-
-  return result;
 }
 
 export function calculateAnswerPoints(result: JudgeSongAnswerResult): number {
@@ -107,6 +201,7 @@ function judgeExactAnswer(
     titleCorrect: true,
     perfectMatch: true,
     reason: "Full artist and title matched locally.",
+    source: "local",
   };
 }
 

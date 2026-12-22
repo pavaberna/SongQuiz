@@ -511,7 +511,6 @@ app.post("/api/dev/create-game-session", async (req, res) => {
 app.post("/api/dev/prepare-game-session", async (req, res) => {
   try {
     const enrichmentLimit = Number(req.body.enrichmentLimit ?? 10);
-    const useCacheFallback = req.body.useCacheFallback === true;
 
     if (
       !Number.isInteger(enrichmentLimit) ||
@@ -523,10 +522,7 @@ app.post("/api/dev/prepare-game-session", async (req, res) => {
       });
       return;
     }
-    const result = await prepareGameSession(
-      enrichmentLimit,
-      useCacheFallback,
-    );
+    const result = await prepareGameSession(enrichmentLimit);
 
     res.json(result);
   } catch (error) {
@@ -755,17 +751,15 @@ app.post(
       const text = await transcribeAudio(file, {
         context: "song_answer",
         language: session.language,
-        songHint: session.currentRound
-          ? {
-              artist: session.currentRound.currentSong.artist,
-              title: session.currentRound.currentSong.title,
-            }
-          : undefined,
       });
       const transcriptionMs = performance.now() - transcriptionStartedAt;
 
       const answerStartedAt = performance.now();
-      const result = await submitAnswer(text);
+      const result = await submitAnswer(text, {
+        buffer: file.buffer,
+        // Browsers may append codec parameters, e.g. "audio/webm;codecs=opus".
+        mimeType: file.mimetype.split(";")[0].trim(),
+      });
       const answerMs = performance.now() - answerStartedAt;
 
       const voice = createAnswerVoiceInstruction(result);

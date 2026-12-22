@@ -11,12 +11,11 @@ import { apiFetch } from "./apiFetch";
 export async function prepareGameSession(
   enrichmentLimit: number,
   signal?: AbortSignal,
-  useCacheFallback = false,
 ): Promise<PrepareGameSessionResponse> {
   const url = new URL("/api/dev/prepare-game-session", API_BASE_URL);
 
   const response = await apiFetch(url, {
-    body: JSON.stringify({ enrichmentLimit, useCacheFallback }),
+    body: JSON.stringify({ enrichmentLimit }),
     headers: {
       "Content-Type": "application/json",
     },

@@ -128,6 +128,9 @@ function App() {
   const [genre, setGenre] = useState<string | null>(null);
   const [currentRound, setCurrentRound] = useState<GameRound | null>(null);
   const [isRestoredGamePaused, setIsRestoredGamePaused] = useState(false);
+  const [manualReplayPlayers, setManualReplayPlayers] = useState<
+    number | null
+  >(null);
   const isStartingNewGameRef = useRef(false);
   const setupAbortControllerRef = useRef<AbortController | null>(null);
 
@@ -266,11 +269,11 @@ function App() {
         },
         signal,
       ),
-    ).then((response) => {
+    ).then(() => {
       setSetupStatus("preparing");
 
       return runSetupStep("game_preparation", () =>
-        prepareGame(response.count, signal),
+        prepareGame(signal),
       );
     });
 
@@ -389,6 +392,7 @@ function App() {
     setGenre(null);
     setCurrentRound(null);
     setIsRestoredGamePaused(false);
+    setManualReplayPlayers(null);
 
     try {
       await setup(setupController.signal);
@@ -413,6 +417,15 @@ function App() {
   }
 
   async function handleReplay(setup: ReplaySetup) {
+    if (settings.manualSetup) {
+      // Button control: go back to the setup form, keeping the player count.
+      isStartingNewGameRef.current = true;
+      handleGameEnd();
+      setLanguage(setup.language);
+      setManualReplayPlayers(setup.players);
+      return;
+    }
+
     isStartingNewGameRef.current = true;
     const setupController = new AbortController();
     setupAbortControllerRef.current?.abort();
@@ -497,6 +510,7 @@ function App() {
     setIsSetupActive(false);
     setIsSetupPaused(false);
     setIsVoicePlaying(false);
+    setManualReplayPlayers(null);
   }
 
   return (
@@ -524,6 +538,7 @@ function App() {
           onSettingsChange={setSettings}
           onManualStart={handleManualStart}
           onStart={handleStart}
+          initialManualPlayers={manualReplayPlayers}
           setupStatus={setupStatus}
           transcript={transcript}
           players={players}

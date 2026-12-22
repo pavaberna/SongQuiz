@@ -1,10 +1,15 @@
 import {
   SONG_GENERATION_BUFFER_MULTIPLIER,
+  SONG_GENERATION_MIN_EXTRA_SONGS,
   MAX_HUNGARIAN_SONG_RATIO,
   MIN_HUNGARIAN_SONG_RATIO,
 } from "../config/songRules";
 import { buildSongListPrompt } from "../prompts/songListPrompt";
-import type { GeneratedSong, GenerateSongListParams } from "../types/song";
+import type {
+  GeneratedSong,
+  GenerateSongListOptions,
+  GenerateSongListParams,
+} from "../types/song";
 import { buildSongListResponseSchema } from "../schemas/songListSchema";
 import { getPopularityTierCounts, shuffleSongs } from "./songDiversityService";
 import {
@@ -29,6 +34,13 @@ const CURATION_FOCUSES = [
   "Mix commercial hits with credible local, alternative, and cult favourites.",
   "Explore different artists and scenes while preserving Hungarian cultural relevance.",
 ] as const;
+
+const WEB_SEARCH_INSTRUCTION = `
+
+WEB SEARCH:
+- Use Google Search to check every song before you return it.
+- Return only songs that really exist with exactly this artist and title, and that have an official or widely viewed upload on YouTube.
+- Correct the artist, title and year to what the search results show.`;
 
 function getHungarianSongCount(
   totalSongCount: number,
@@ -60,16 +72,19 @@ function getHungarianSongCount(
 export async function generateSongList(
   params: GenerateSongListParams,
   excludedSongs: SongReference[] = [],
+  options: GenerateSongListOptions = {},
 ): Promise<GeneratedSong[]> {
   if (!Number.isInteger(params.players) || params.players < 1) {
     throw new Error("Invalid number of players.");
   }
 
-  const targetSongCount = params.players * params.songsPerPlayer;
+  const targetSongCount =
+    options.targetSongCount ?? params.players * params.songsPerPlayer;
   const requestedGenres = getRequestedGenres(params.genre);
 
-  const generatedSongCount = Math.ceil(
-    targetSongCount * SONG_GENERATION_BUFFER_MULTIPLIER,
+  const generatedSongCount = Math.max(
+    Math.ceil(targetSongCount * SONG_GENERATION_BUFFER_MULTIPLIER),
+    targetSongCount + SONG_GENERATION_MIN_EXTRA_SONGS,
   );
   const hungarianSongCount = getHungarianSongCount(
     generatedSongCount,
@@ -79,7 +94,7 @@ export async function generateSongList(
   const curationFocus =
     CURATION_FOCUSES[Math.floor(Math.random() * CURATION_FOCUSES.length)];
 
-  const prompt = buildSongListPrompt({
+  const basePrompt = buildSongListPrompt({
     ...params,
     curationFocus,
     excludedSongs,
@@ -89,9 +104,12 @@ export async function generateSongList(
     requestedGenres,
     variationId: randomUUID(),
   });
+  const prompt = options.useWebSearch
+    ? basePrompt + WEB_SEARCH_INSTRUCTION
+    : basePrompt;
 
   console.log(
-    `Generating ${generatedSongCount} songs, including ${hungarianSongCount} Hungarian songs, for ${targetSongCount} required playable songs with ${GEMINI_PRIMARY_MODEL}...`,
+    `Generating ${generatedSongCount} songs, including ${hungarianSongCount} Hungarian songs, for ${targetSongCount} required playable songs with ${GEMINI_PRIMARY_MODEL}${options.useWebSearch ? " and web search" : ""}...`,
   );
 
   const response = await generateTextWithFallback({
@@ -100,6 +118,7 @@ export async function generateSongList(
     config: {
       responseJsonSchema: buildSongListResponseSchema(generatedSongCount),
       responseMimeType: "application/json",
+      ...(options.useWebSearch ? { tools: [{ googleSearch: {} }] } : {}),
     },
   });
 

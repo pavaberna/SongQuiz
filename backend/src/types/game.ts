@@ -77,8 +77,18 @@ export type PrepareGameSessionResult =
       ready: false;
       session: null;
       readiness: SongListReadinessResult;
-      enrichment: EnrichSongsResult;
+      /** The preparation step this call ran. */
+      stage: PrepareGameStage;
+      /** False once every source, the database included, has been tried. */
+      canContinue: boolean;
+      enrichment?: EnrichSongsResult;
     };
+
+export type PrepareGameStage =
+  | "youtube_lookup"
+  | "gemini_knowledge"
+  | "gemini_web_search"
+  | "database";
 
 export type EndGameResult = { deleted: boolean };
 

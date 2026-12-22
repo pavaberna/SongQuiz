@@ -2,6 +2,11 @@ export const SONGS_PER_PLAYER = 5;
 export const MIN_SONGS_PER_PLAYER = 3;
 export const MAX_SONGS_PER_PLAYER = 10;
 export const SONG_GENERATION_BUFFER_MULTIPLIER = 1.25;
+// Small games need more than +25%: 3 songs would get only one spare.
+export const SONG_GENERATION_MIN_EXTRA_SONGS = 2;
+// Refill rounds when too few generated songs had a playable YouTube video.
+export const SONG_REFILL_KNOWLEDGE_ATTEMPTS = 1;
+export const SONG_REFILL_WEB_SEARCH_ATTEMPTS = 1;
 
 export const MIN_PLAYABLE_DURATION_SECONDS = 120;
 export const MAX_PLAYABLE_DURATION_SECONDS = 420;

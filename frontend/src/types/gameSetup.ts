@@ -29,6 +29,7 @@ export type ManualSetupValues = {
 
 export type GameSetupProps = {
   errorMessage: string | null;
+  initialManualPlayers: number | null;
   isPaused: boolean;
   isSetupActive: boolean;
   language: GameLanguage;

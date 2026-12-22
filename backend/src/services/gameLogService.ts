@@ -41,7 +41,8 @@ function isNonPerfectAnswer(entry: Record<string, unknown>): boolean {
     typeof entry.transcript === "string" &&
     typeof entry.judgeResult.artistCorrect === "boolean" &&
     typeof entry.judgeResult.titleCorrect === "boolean" &&
-    entry.judgeResult.perfectMatch === false &&
+    (entry.judgeResult.perfectMatch === false ||
+      entry.judgeResult.source === "gemini_audio") &&
     typeof entry.judgeResult.reason === "string"
   );
 }

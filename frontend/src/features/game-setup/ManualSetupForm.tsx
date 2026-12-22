@@ -23,7 +23,7 @@ const popularGenres = {
     "Country",
     "R&B",
     "Indie",
-    "Magyar nóta",
+    "Mulatós",
   ],
   en: [
     "Pop",
@@ -68,6 +68,7 @@ const textByLanguage = {
 
 type ManualSetupFormProps = {
   disabled: boolean;
+  initialPlayers?: number | null;
   language: GameLanguage;
   onSubmit: (values: ManualSetupValues) => void;
 };
@@ -85,11 +86,12 @@ function chipClassName(isSelected: boolean): string {
 
 export function ManualSetupForm({
   disabled,
+  initialPlayers = null,
   language,
   onSubmit,
 }: ManualSetupFormProps) {
   const text = textByLanguage[language];
-  const [players, setPlayers] = useState("2");
+  const [players, setPlayers] = useState(String(initialPlayers ?? 2));
   const [decade, setDecade] = useState("");
   const [genre, setGenre] = useState("");
   const [decadeError, setDecadeError] = useState(false);

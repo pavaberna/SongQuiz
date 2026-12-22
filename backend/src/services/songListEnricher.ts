@@ -139,7 +139,7 @@ export async function enrichSongsWithYoutubeData(
   const failures: EnrichSongsResult["failures"] = [];
 
   const songsToEnrich = songlist.songs.filter(
-    (song) => !hasPlayableYoutubeData(song),
+    (song) => !hasPlayableYoutubeData(song) && !song.youtubeLookupFailed,
   );
   const selectedSongs = songsToEnrich.slice(0, limit);
 
@@ -194,6 +194,8 @@ export async function enrichSongsWithYoutubeData(
 
       if (attempt.quotaExceeded) {
         youtubeQuotaExceeded = true;
+      } else {
+        attempt.song.youtubeLookupFailed = true;
       }
 
       moveSongToEnd(songlist, attempt.song);
@@ -209,7 +211,7 @@ export async function enrichSongsWithYoutubeData(
   }
 
   const remainingSongsWithoutYoutubeData = songlist.songs.filter(
-    (song) => !hasPlayableYoutubeData(song),
+    (song) => !hasPlayableYoutubeData(song) && !song.youtubeLookupFailed,
   ).length;
 
   console.info(

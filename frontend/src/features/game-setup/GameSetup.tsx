@@ -52,6 +52,7 @@ export function GameSetup({
   decade,
   genre,
   errorMessage,
+  initialManualPlayers,
   isPaused,
   isSetupActive,
   isVoicePlaying,
@@ -132,6 +133,7 @@ export function GameSetup({
         ) : isInitialScreen && settings.manualSetup ? (
           <ManualSetupForm
             disabled={isBusy}
+            initialPlayers={initialManualPlayers}
             language={language}
             onSubmit={onManualStart}
           />

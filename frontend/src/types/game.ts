@@ -24,11 +24,19 @@ export type PrepareGameSessionResponse =
       session: PreparedGameSession;
     }
   | {
-      enrichment: SongEnrichmentResult;
+      canContinue: boolean;
+      enrichment?: SongEnrichmentResult;
       ready: false;
       readiness: SongListReadiness;
       session: null;
+      stage: PrepareGameStage;
     };
+
+export type PrepareGameStage =
+  | "youtube_lookup"
+  | "gemini_knowledge"
+  | "gemini_web_search"
+  | "database";
 
 export type GamePlayer = {
   id: number;

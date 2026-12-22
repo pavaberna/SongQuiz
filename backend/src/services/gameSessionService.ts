@@ -7,6 +7,7 @@ import type {
   EndGameResult,
   GameSummary,
   PrepareGameSessionResult,
+  PrepareGameStage,
   GameCommand,
   HandleGameCommandResult,
   GameLeaderboardEntry,
@@ -28,15 +29,25 @@ import { randomUUID } from "node:crypto";
 import {
   enrichSongsWithYoutubeData,
   getSongListReadiness,
+  type EnrichSongsResult,
 } from "./songListEnricher";
+import { refillCurrentSongList } from "./songListRefillService";
 import {
   CLIP_DURATION_SECONDS,
   CLIP_START_END_MARGIN_SECONDS,
   LONG_VIDEO_THRESHOLD_SECONDS,
   LONG_VIDEO_MIN_START_OFFSET_SECONDS,
+  SONG_REFILL_KNOWLEDGE_ATTEMPTS,
+  SONG_REFILL_WEB_SEARCH_ATTEMPTS,
 } from "../config/songRules";
-import { calculateAnswerPoints, judgeSongAnswer } from "./answerJudgeService";
+import {
+  calculateAnswerPoints,
+  judgeSongAnswer,
+  judgeSongAnswerFromAudio,
+  mergeJudgeResults,
+} from "./answerJudgeService";
 import type {
+  AnswerAudio,
   JudgeSongAnswerResult,
   SubmitAnswerResult,
 } from "../types/answer";
@@ -46,6 +57,7 @@ import {
 } from "./songDiversityService";
 import { addCachedTracksToCurrentSongList } from "./songCacheFallbackService";
 import { getNextRoundNumber } from "../utils/gameRound";
+import { parseReplayDecision } from "./parseReplayDecision";
 import {
   addSongToHistory,
   getUniqueSongs,
@@ -88,9 +100,16 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
   return session;
 }
 
+/**
+ * Moves song preparation one step forward per call, in this order:
+ * 1. YouTube lookup for the generated songs not tried yet.
+ * 2. New songs from Gemini's own knowledge.
+ * 3. New songs from Gemini with Google Search.
+ * 4. Songs from the database, last, because it is small and repeats quickly.
+ * The frontend calls again while canContinue is true.
+ */
 export async function prepareGameSession(
   enrichmentLimit: number,
-  useCacheFallback = false,
 ): Promise<PrepareGameSessionResult> {
   const startedAt = performance.now();
   const readiness = await getSongListReadiness();
@@ -98,7 +117,7 @@ export async function prepareGameSession(
   if (readiness.readyToStart) {
     const session = await createGameSessionFromCurrentSongList();
     console.info(
-      `[timing] prepare game total=${Math.round(performance.now() - startedAt)}ms enrichment=skipped fallback=false`,
+      `[timing] prepare game total=${Math.round(performance.now() - startedAt)}ms stage=none`,
     );
     return {
       ready: true,
@@ -107,34 +126,45 @@ export async function prepareGameSession(
     };
   }
 
-  const requiredEnrichmentCount = Math.min(
-    enrichmentLimit,
-    readiness.missingPlayableSongCount,
-  );
-  const enrichment = await enrichSongsWithYoutubeData(
-    requiredEnrichmentCount,
-  );
-  let updatedReadiness = await getSongListReadiness();
+  const songList = await readCurrentSongList();
+  const untriedSongCount = songList.songs.filter(
+    (song) => !hasPlayableYoutubeData(song) && !song.youtubeLookupFailed,
+  ).length;
+  const knowledgeRefills = songList.refills?.knowledge ?? 0;
+  const webSearchRefills = songList.refills?.web_search ?? 0;
+  let stage: PrepareGameStage;
+  let enrichment: EnrichSongsResult | undefined;
 
-  const shouldUseCacheFallback =
-    useCacheFallback || enrichment.youtubeQuotaExceeded;
-
-  if (!updatedReadiness.readyToStart && shouldUseCacheFallback) {
-    const cacheFallback = await addCachedTracksToCurrentSongList();
-
-    console.log(
-      `Cache fallback added ${cacheFallback.added} of ${cacheFallback.missingBeforeFallback} missing songs from ${cacheFallback.matchingCachedTracks} matching cached tracks.`,
+  if (untriedSongCount > 0) {
+    stage = "youtube_lookup";
+    enrichment = await enrichSongsWithYoutubeData(
+      Math.min(enrichmentLimit, readiness.missingPlayableSongCount),
     );
 
-    updatedReadiness = await getSongListReadiness();
+    // Without YouTube quota, new Gemini songs could not be looked up either.
+    if (enrichment.youtubeQuotaExceeded) {
+      stage = "database";
+      await addDatabaseSongs();
+    }
+  } else if (knowledgeRefills < SONG_REFILL_KNOWLEDGE_ATTEMPTS) {
+    stage = "gemini_knowledge";
+    await refillCurrentSongList("knowledge");
+  } else if (webSearchRefills < SONG_REFILL_WEB_SEARCH_ATTEMPTS) {
+    stage = "gemini_web_search";
+    await refillCurrentSongList("web_search");
+  } else {
+    stage = "database";
+    await addDatabaseSongs();
   }
+
+  const updatedReadiness = await getSongListReadiness();
+
+  console.info(
+    `[timing] prepare game total=${Math.round(performance.now() - startedAt)}ms stage=${stage} playable=${updatedReadiness.playableSongCount}/${updatedReadiness.targetSongCount}`,
+  );
 
   if (updatedReadiness.readyToStart) {
     const session = await createGameSessionFromCurrentSongList();
-
-    console.info(
-      `[timing] prepare game total=${Math.round(performance.now() - startedAt)}ms enriched=${enrichment.enriched} cache=${enrichment.cacheHits} youtube=${enrichment.youtubeLookups} fallback=${shouldUseCacheFallback}`,
-    );
 
     return {
       ready: true,
@@ -143,16 +173,22 @@ export async function prepareGameSession(
     };
   }
 
-  console.info(
-    `[timing] prepare game total=${Math.round(performance.now() - startedAt)}ms enriched=${enrichment.enriched} cache=${enrichment.cacheHits} youtube=${enrichment.youtubeLookups} fallback=${shouldUseCacheFallback} ready=false`,
-  );
-
   return {
     ready: false,
     session: null,
     readiness: updatedReadiness,
+    stage,
+    canContinue: stage !== "database",
     enrichment,
   };
+}
+
+async function addDatabaseSongs(): Promise<void> {
+  const cacheFallback = await addCachedTracksToCurrentSongList();
+
+  console.log(
+    `Database fallback added ${cacheFallback.added} of ${cacheFallback.missingBeforeFallback} missing songs from ${cacheFallback.matchingCachedTracks} matching cached tracks.`,
+  );
 }
 
 export async function startNextRound(): Promise<GameSession> {
@@ -297,6 +333,7 @@ export async function endGame(): Promise<EndGameResult> {
 
 export async function submitAnswer(
   answer: string,
+  audio?: AnswerAudio,
 ): Promise<SubmitAnswerResult> {
   const session = await readCurrentGameSession();
 
@@ -341,6 +378,7 @@ export async function submitAnswer(
       titleCorrect: false,
       perfectMatch: false,
       reason: "Player skipped the answer.",
+      source: "skip",
     };
   } else {
     judgeResult = await judgeSongAnswer({
@@ -348,14 +386,17 @@ export async function submitAnswer(
       correctArtist: currentRound.currentSong.artist,
       correctTitle: currentRound.currentSong.title,
     });
+
+    if (audio && !judgeResult.perfectMatch) {
+      judgeResult = await addAudioJudgeOpinion(
+        judgeResult,
+        audio,
+        currentRound.currentSong,
+      );
+    }
   }
 
-  const points = calculateAnswerPoints({
-    artistCorrect: judgeResult.artistCorrect,
-    titleCorrect: judgeResult.titleCorrect,
-    perfectMatch: judgeResult.perfectMatch,
-    reason: judgeResult.reason,
-  });
+  const points = calculateAnswerPoints(judgeResult);
 
   const player = session.players.find(
     (player) => player.id === currentRound.currentPlayer.id,
@@ -498,18 +539,15 @@ export async function prepareReplay(): Promise<ReplayGameSetup> {
 export async function handleReplayDecision(
   rawAnswer: string,
 ): Promise<ReplayDecisionResult> {
-  const words = normalizeSpokenWords(rawAnswer);
-
-  const positiveCommands = ["yes", "yeah", "igen", "persze"];
-  const negativeCommands = ["no", "nope", "nem"];
+  const decision = parseReplayDecision(rawAnswer);
 
   const setup = await prepareReplay();
 
-  if (positiveCommands.some((command) => words.includes(command))) {
+  if (decision === "replay") {
     return { decision: "replay", setup };
   }
 
-  if (negativeCommands.some((command) => words.includes(command))) {
+  if (decision === "end") {
     const result = await endGame();
     return { decision: "end", result };
   }
@@ -633,6 +671,33 @@ function selectGameSongs(
   }
 
   return shuffleSongs([...selectedFreshSongs, ...reusedSongs]);
+}
+
+/**
+ * Asks the audio judge only when the transcript-based verdict did not give
+ * full points. Any failure keeps the transcript-based verdict.
+ */
+async function addAudioJudgeOpinion(
+  textResult: JudgeSongAnswerResult,
+  audio: AnswerAudio,
+  song: { artist: string; title: string },
+): Promise<JudgeSongAnswerResult> {
+  try {
+    const audioResult = await judgeSongAnswerFromAudio({
+      audio: audio.buffer,
+      audioMimeType: audio.mimeType,
+      correctArtist: song.artist,
+      correctTitle: song.title,
+    });
+
+    return mergeJudgeResults(textResult, audioResult);
+  } catch (error) {
+    console.warn(
+      `Audio answer judge failed, keeping the transcript verdict: ${error instanceof Error ? error.message.slice(0, 300) : "unknown error"}`,
+    );
+
+    return textResult;
+  }
 }
 
 function isPassAnswer(rawAnswer: string): boolean {

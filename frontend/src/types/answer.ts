@@ -5,6 +5,10 @@ export type AnswerJudgeResult = {
   perfectMatch: boolean;
   reason: string;
   titleCorrect: boolean;
+  /** Which judge decided the points: skip, local, gemini_text or gemini_audio. */
+  source?: string;
+  /** The audio judge's explanation, when it ran. */
+  audioReason?: string;
 };
 
 export type AnswerSession = {
