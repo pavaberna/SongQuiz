@@ -62,7 +62,9 @@ Music period rules:
 
   return `
 Music period rules:
-- Every song's year must match the requested music period: ${params.decade}.`;
+- Every song must have been originally released in the requested music period: ${params.decade}.
+- The year field is the song's original release year: never the year of a remaster, re-release, compilation, cover, remix or music video.
+- Never adjust a year to fit the period. If a song was originally released outside the period, leave it out and pick another song.`;
 }
 
 function buildSongOriginRules(params: BuildSongListPromptParams): string {

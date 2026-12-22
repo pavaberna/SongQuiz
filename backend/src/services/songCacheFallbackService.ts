@@ -1,4 +1,5 @@
 import type { Track } from "@prisma/client";
+import { getYearRange } from "../utils/musicPeriod";
 
 import type { CurrentSongListFile, StoredSong } from "../types/song";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
@@ -113,37 +114,6 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
     missingBeforeFallback,
     matchingCachedTracks: matchingCachedSongs.length,
   };
-}
-
-function getYearRange(musicPeriod: string): {
-  minimumYear?: number;
-  maximumYear?: number;
-} {
-  if (musicPeriod === "mixed") {
-    return {};
-  }
-
-  if (musicPeriod.endsWith("s")) {
-    const decadeStart = Number(musicPeriod.slice(0, -1));
-
-    if (Number.isInteger(decadeStart)) {
-      return {
-        minimumYear: decadeStart,
-        maximumYear: decadeStart + 9,
-      };
-    }
-  }
-
-  const exactYear = Number(musicPeriod);
-
-  if (Number.isInteger(exactYear)) {
-    return {
-      minimumYear: exactYear,
-      maximumYear: exactYear,
-    };
-  }
-
-  return {};
 }
 
 function trackToStoredSong(track: Track): StoredSong {

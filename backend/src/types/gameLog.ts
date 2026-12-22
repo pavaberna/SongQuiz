@@ -68,6 +68,8 @@ export type SongGenerationLogEntry = {
   rejectedByGenre: LoggedSong[];
   /** Songs whose origin contradicted the effective song mode. */
   rejectedByOrigin: LoggedSong[];
+  /** Songs whose year fell outside the requested music period. */
+  rejectedByPeriod?: LoggedSong[];
   /** Songs played recently or already in the song list. */
   rejectedAsRecent?: LoggedSong[];
   duplicateCount: number;

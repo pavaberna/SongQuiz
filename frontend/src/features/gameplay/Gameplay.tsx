@@ -532,6 +532,11 @@ export function Gameplay({
               {answerResponse.result.correctAnswer.artist} -{" "}
               {answerResponse.result.correctAnswer.title}
             </p>
+            {answerResponse.result.correctAnswer.year !== undefined && (
+              <p className="mt-1 text-sm font-semibold text-neutral-400">
+                {answerResponse.result.correctAnswer.year}
+              </p>
+            )}
 
             <p className="mt-4 text-lg font-black text-amber-300">
               {answerResponse.result.pointsAwarded} {text.points}

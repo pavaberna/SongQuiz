@@ -427,6 +427,7 @@ export async function submitAnswer(
       correctAnswer: {
         artist: currentRound.currentSong.artist,
         title: currentRound.currentSong.title,
+        year: currentRound.currentSong.year,
       },
     };
   }
@@ -550,6 +551,7 @@ export async function submitAnswer(
     correctAnswer: {
       artist: currentRound.currentSong.artist,
       title: currentRound.currentSong.title,
+      year: currentRound.currentSong.year,
     },
   };
 }

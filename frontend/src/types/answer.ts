@@ -22,6 +22,7 @@ export type SubmitAnswerResult = {
   correctAnswer: {
     artist: string;
     title: string;
+    year?: number;
   };
   judgeResult: AnswerJudgeResult;
   playerId: number;

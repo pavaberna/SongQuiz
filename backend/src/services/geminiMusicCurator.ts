@@ -34,6 +34,7 @@ import {
   GEMINI_SONG_LIST_FALLBACK_MODEL,
   generateTextWithFallback,
 } from "./geminiClient";
+import { isYearInMusicPeriod } from "../utils/musicPeriod";
 
 const CURATION_FOCUSES = [
   "Balance radio hits, fan favourites, and overlooked tracks.",
@@ -80,6 +81,7 @@ type GenerationTrace = {
   genreInterpretation?: GenreInterpretation | null;
   effectiveHungarianSongMode?: GenerateSongListParams["hungarianSongMode"];
   rejectedByOrigin: GeneratedSong[];
+  rejectedByPeriod: GeneratedSong[];
   rejectedAsRecent: GeneratedSong[];
   targetSongCount: number;
   requestedSongCount: number;
@@ -103,6 +105,7 @@ export async function generateSongList(
     generatedSongs: [],
     rejectedByGenre: [],
     rejectedByOrigin: [],
+    rejectedByPeriod: [],
     rejectedAsRecent: [],
     duplicateCount: 0,
   };
@@ -141,6 +144,7 @@ export async function generateSongList(
       generatedSongs: trace.generatedSongs,
       rejectedByGenre: trace.rejectedByGenre,
       rejectedByOrigin: trace.rejectedByOrigin,
+      rejectedByPeriod: trace.rejectedByPeriod,
       rejectedAsRecent: trace.rejectedAsRecent,
       duplicateCount: trace.duplicateCount,
       returnedSongCount: songs.length,
@@ -293,10 +297,24 @@ async function generateSongListWithTrace(
   trace.rejectedByOrigin = genreMatchingSongs.filter(
     (song) => !originMatchingSongs.includes(song),
   );
-  const matchingSongs = getUniqueSongs(originMatchingSongs);
+  // Safety net: drop songs released outside the requested period.
+  const periodMatchingSongs = originMatchingSongs.filter((song) =>
+    isYearInMusicPeriod(song.year, params.decade),
+  );
+  trace.rejectedByPeriod = originMatchingSongs.filter(
+    (song) => !periodMatchingSongs.includes(song),
+  );
+
+  if (trace.rejectedByPeriod.length > 0) {
+    console.warn(
+      `Rejected ${trace.rejectedByPeriod.length} Gemini songs released outside ${params.decade}.`,
+    );
+  }
+
+  const matchingSongs = getUniqueSongs(periodMatchingSongs);
 
   const rejectedSongCount = songs.length - genreMatchingSongs.length;
-  const duplicateSongCount = originMatchingSongs.length - matchingSongs.length;
+  const duplicateSongCount = periodMatchingSongs.length - matchingSongs.length;
   trace.duplicateCount = duplicateSongCount;
 
   if (rejectedSongCount > 0) {

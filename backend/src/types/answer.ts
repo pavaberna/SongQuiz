@@ -48,5 +48,7 @@ export type SubmitAnswerResult = {
   correctAnswer: {
     artist: string;
     title: string;
+    /** Original release year as Gemini gave it; shown so players can question it. */
+    year?: number;
   };
 };
