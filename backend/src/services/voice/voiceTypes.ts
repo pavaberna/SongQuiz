@@ -20,6 +20,12 @@ export const voiceLineKeys = [
   "restart_ask_decade",
   "pass_hint",
   "setup_retry",
+  "ask_artist",
+  "restart_ask_artist",
+  "artist_not_found",
+  "artist_confirm",
+  "explain_rules_artist",
+  "answer_title_miss",
 ] as const;
 
 export type VoiceLineKey = (typeof voiceLineKeys)[number];
@@ -54,6 +60,9 @@ export const requiredVoiceLineParams: Partial<
   answer_both_correct: ["correctArtist", "correctTitle", "points"],
   answer_perfect: ["points"],
   answer_skipped: ["correctArtist", "correctTitle", "points"],
+
+  artist_confirm: ["artist"],
+  answer_title_miss: ["correctTitle"],
 
   game_summary: ["playerScores", "winnerIds"],
   game_resumed: ["roundNumber", "playerId"],

@@ -1,7 +1,10 @@
 import { buildAnswerAudioJudgePrompt } from "../prompts/answerAudioJudgePrompt";
 import { buildAnswerJudgePrompt } from "../prompts/answerJudgePrompt";
 import { ThinkingLevel } from "@google/genai";
-import { answerJudgeResponseSchema } from "../schemas/answerJudgeSchema";
+import {
+  answerAudioJudgeResponseSchema,
+  answerJudgeResponseSchema,
+} from "../schemas/answerJudgeSchema";
 import {
   JudgeSongAnswerFromAudioParams,
   JudgeSongAnswerParams,
@@ -89,8 +92,8 @@ export async function judgeSongAnswerFromAudio(
     maxTotalMs: AUDIO_JUDGE_MAX_TOTAL_MS,
     retryDelayMs: JUDGE_RETRY_DELAY_MS,
     config: {
-      maxOutputTokens: 200,
-      responseJsonSchema: answerJudgeResponseSchema,
+      maxOutputTokens: 300,
+      responseJsonSchema: answerAudioJudgeResponseSchema,
       responseMimeType: "application/json",
       thinkingConfig: {
         thinkingLevel: ThinkingLevel.MINIMAL,
@@ -99,12 +102,26 @@ export async function judgeSongAnswerFromAudio(
   });
   const durationMs = Math.round(performance.now() - startedAt);
   const result = parseJudgeResponse(response.text, "gemini_audio");
+  result.reason = `${describeHeardAnswer(response.text)}${result.reason}`;
 
   console.info(
     `[timing] audio answer judge total=${durationMs}ms model=${response.model} artist=${result.artistCorrect} title=${result.titleCorrect} perfect=${result.perfectMatch}`,
   );
 
   return { ...result, model: response.model, durationMs };
+}
+
+/** "Heard: <artist> / <title>. " for the log, from the audio judge's answer. */
+function describeHeardAnswer(responseText: string | undefined): string {
+  try {
+    const parsed = JSON.parse(responseText ?? "{}") as Record<string, unknown>;
+    const artist = typeof parsed.heardArtist === "string" ? parsed.heardArtist : "";
+    const title = typeof parsed.heardTitle === "string" ? parsed.heardTitle : "";
+
+    return `Heard: "${artist}" / "${title}". `;
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -168,6 +185,48 @@ function parseJudgeResponse(
     perfectMatch: parsed.fullArtistMatch && parsed.fullTitleMatch,
     reason: parsed.reason,
     source,
+  };
+}
+
+/** Artist mode: the artist is given, only the title counts. */
+export const ARTIST_MODE_TITLE_POINTS = 10;
+
+export function calculateTitleOnlyPoints(result: JudgeSongAnswerResult): number {
+  return result.titleCorrect ? ARTIST_MODE_TITLE_POINTS : 0;
+}
+
+/**
+ * Artist mode verdict: a correct title is all that is asked, so it counts as
+ * perfect (no audio second opinion needed, perfect voice feedback).
+ */
+export function toTitleOnlyResult(
+  result: JudgeSongAnswerResult,
+): JudgeSongAnswerResult {
+  return { ...result, perfectMatch: result.titleCorrect };
+}
+
+/** Artist mode: every title word said, so no Gemini call is needed. */
+export function judgeTitleOnlyLocally(
+  playerAnswer: string,
+  correctTitle: string,
+): JudgeSongAnswerResult | null {
+  const titleWords = normalizeAnswerWords(correctTitle);
+
+  if (
+    titleWords.length === 0 ||
+    !containsEveryRequiredWord(normalizeAnswerWords(playerAnswer), titleWords)
+  ) {
+    return null;
+  }
+
+  return {
+    artistCorrect: false,
+    titleCorrect: true,
+    perfectMatch: true,
+    reason: "Title matched locally.",
+    source: "local",
+    model: "local",
+    durationMs: 0,
   };
 }
 

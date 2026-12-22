@@ -38,7 +38,8 @@ export type AnswerVoiceInstruction = {
     | "answer_none_correct"
     | "answer_perfect"
     | "answer_skipped"
-    | "answer_title_correct";
+    | "answer_title_correct"
+    | "answer_title_miss";
   params: {
     correctArtist: string;
     correctTitle: string;

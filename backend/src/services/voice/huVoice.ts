@@ -145,4 +145,14 @@ export const huVoiceLines: VoiceLineCatalog = {
   pass_hint:
     "Ha nem tudod a választ, akkor csak mondd, hogy passz vagy kihagyom.",
   setup_retry: "Nem értettem, megismételnéd?",
+  ask_artist: "Melyik előadó dalait szeretnétek hallani?",
+  restart_ask_artist:
+    "Új játék indul. Melyik előadó dalait szeretnétek hallani?",
+  artist_not_found:
+    "Ezt az előadót nem találtam. Mondd újra a nevét, vagy válassz másik előadót.",
+  artist_confirm: ({ artist }) => `Azt értettem: ${artist}. Indulhat a játék?`,
+  explain_rules_artist:
+    "A játék egyszerű: minden játékosnak lejátszok egy részletet a kiválasztott előadó egyik dalából. Amikor a dal véget ért, csak a szám címét kell bemondani. Ha jó, 10 pont, ha nem, 0 pont. Készen álltok? Akkor kezdjük!",
+  answer_title_miss: ({ correctTitle }) =>
+    `Sajnos nem talált. A helyes cím: ${correctTitle}.`,
 };

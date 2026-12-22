@@ -21,3 +21,23 @@ model Track {
 
   @@index([youtubeId])
 }
+
+/// Song list of one artist for the artist game mode, filled from one Gemini
+/// web search. A song gets its YouTube video only when a game picks it; the
+/// video then goes to Track like any other song.
+model ArtistCatalogSong {
+  id             Int      @id @default(autoincrement())
+  /// Normalized main artist name (utils/trackIdentity getMainArtist).
+  artistKey      String
+  artist         String
+  title          String
+  year           Int
+  genres         String[]
+  /// mainstream, familiar or discovery, as Gemini rated it.
+  popularityTier String
+  originCountry  String?
+  createdAt      DateTime @default(now())
+
+  @@unique([artistKey, title])
+  @@index([artistKey])
+}

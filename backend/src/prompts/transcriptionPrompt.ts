@@ -14,6 +14,10 @@ const transcriptionPrompts: Record<
       "Song Quiz player count. Possible answers include: alone, one, two, three, four, five, six, seven, eight, nine, ten, up to twenty.",
     song_answer:
       "Song Quiz answer. The speaker may say a music artist and song title in Hungarian or English. Preserve foreign names and English song titles in their original language. Do not rewrite them as similar-sounding words from another language.",
+    artist:
+      "Song Quiz artist. The speaker names one music artist, band, rapper or DJ, Hungarian or international. Write foreign names in their original spelling.",
+    confirmation:
+      "Song Quiz confirmation. The speaker answers yes or no, usually with a single short word such as yes, sure, okay, go, no or another one.",
     replay_decision:
       "Song Quiz replay decision. The speaker answers whether they want another game. The answer is usually a single short word. Expected words include yes, yeah, sure, okay, no, nope, and enough.",
   },
@@ -26,6 +30,10 @@ const transcriptionPrompts: Record<
       "Song Quiz játékosszám. Lehetséges válaszok: egyedül, egy, ketten, kettő, hárman, három, négyen, négy, öten, öt, és így tovább húszig.",
     song_answer:
       "Song Quiz megfejtés. A beszélő magyar vagy angol nyelvű előadót és dalcímet mondhat. Az idegen neveket és az angol dalcímeket az eredeti nyelvükön írd át. Ne alakítsd őket hasonló hangzású magyar szavakká vagy mondattá.",
+    artist:
+      "Song Quiz előadó. A beszélő egy zenei előadó, zenekar, rapper vagy DJ nevét mondja, magyart vagy külföldit. Az idegen neveket az eredeti írásmódjukkal írd le.",
+    confirmation:
+      "Song Quiz megerősítés. A beszélő igennel vagy nemmel válaszol, általában egy rövid szóval, például igen, persze, jó, mehet, indulhat, nem vagy másikat.",
     replay_decision:
       "Song Quiz újrajátszási döntés. A beszélő arra válaszol, hogy szeretne-e új játékot. A válasz általában egyetlen rövid szó. Várható szavak: igen, persze, naná, aha, jó, mehet, nem, ne és elég.",
   },

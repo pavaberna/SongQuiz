@@ -30,6 +30,7 @@ EVALUATION RULES:
 10. Search the ENTIRE player's answer independently for the artist and independently for the title. Word order, pauses, commas, and hyphens do not assign parts of the answer to artist or title fields.
 11. A correct title followed by the correct artist must receive exactly the same result as the correct artist followed by the correct title.
 12. Extra incorrect words or guesses do not cancel a correct artist or title that is also clearly present in the answer.
+13. Only the Correct Artist given above counts. Naming a different artist is wrong even if that artist also recorded, covered or sampled this song, shares a producer or members with the correct artist, or is often confused with it (for example "Boney M." for an Eruption song). Do not use your own knowledge of other versions to accept another artist. A phonetic attempt must sound like the Correct Artist itself, not like another artist.
 
 ORDER-INDEPENDENT EXAMPLES:
 - Correct Artist: "Shakira", Correct Title: "Whenever, Wherever", Player's Answer: "Whenever Wherever, Shakira" -> artistCorrect=true, titleCorrect=true, fullArtistMatch=true, fullTitleMatch=true.

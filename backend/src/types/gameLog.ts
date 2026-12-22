@@ -1,3 +1,4 @@
+import type { AppErrorCode } from "../utils/appError";
 import type { JudgeSongAnswerResult } from "./answer";
 import type { PrepareGameStage } from "./game";
 import type { GenerateSongListParams, SongPopularityTier } from "./song";
@@ -7,7 +8,7 @@ import type { GenreInterpretation } from "../services/genreInterpretationService
 
 export type SetupTranscriptLogEntry = {
   accepted: boolean;
-  context: "player_count" | "decade" | "genre";
+  context: "player_count" | "decade" | "genre" | "artist" | "confirmation";
   createdAt: string;
   kind: "setup_transcript";
   /** What the parser read from the transcript; null when it was rejected. */
@@ -52,8 +53,11 @@ export type LoggedSong = {
 export type SongGenerationLogEntry = {
   createdAt: string;
   kind: "song_generation";
-  /** initial list, or a refill from Gemini's knowledge or with web search. */
-  source: "initial" | "knowledge" | "web_search";
+  /**
+   * initial list, a refill from Gemini's knowledge or with web search, or
+   * artist_catalog: an artist's song list fetched for the artist mode.
+   */
+  source: "initial" | "knowledge" | "web_search" | "artist_catalog";
   request: GenerateSongListParams;
   /** How the requested genre was understood, and the song mode used. */
   genreInterpretation: GenreInterpretation | null;
@@ -72,6 +76,8 @@ export type SongGenerationLogEntry = {
   rejectedByPeriod?: LoggedSong[];
   /** Songs played recently or already in the song list. */
   rejectedAsRecent?: LoggedSong[];
+  /** Artist catalog: songs credited to another artist, or repeated titles. */
+  rejectedOther?: LoggedSong[];
   duplicateCount: number;
   /** Songs kept after the genre, duplicate and history filters. */
   returnedSongCount: number;
@@ -103,6 +109,8 @@ export type SongPreparationLogEntry = {
   databaseAddedSongs?: LoggedSong[];
   ready: boolean;
   canContinue: boolean;
+  /** Why the game could not start, when every source was tried. */
+  failureReason?: AppErrorCode;
   durationMs: number;
 };
 

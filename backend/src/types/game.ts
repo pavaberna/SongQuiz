@@ -1,4 +1,5 @@
-import type { StoredSong } from "./song";
+import type { AppErrorCode } from "../utils/appError";
+import type { GameMode, StoredSong } from "./song";
 import type { JudgeSongAnswerResult } from "./answer";
 import {
   EnrichSongsResult,
@@ -30,6 +31,9 @@ export type GameSession = {
   players: GamePlayer[];
   decade: string;
   genre: string;
+  /** Missing in sessions saved before game modes existed: classic. */
+  mode?: GameMode;
+  artist?: string;
   currentPlayerIndex: number;
   songs: GameSong[];
   roundNumber: number;
@@ -81,6 +85,8 @@ export type PrepareGameSessionResult =
       stage: PrepareGameStage;
       /** False once every source, the database included, has been tried. */
       canContinue: boolean;
+      /** Set when every source was tried and the game still cannot start. */
+      failureReason?: AppErrorCode;
       enrichment?: EnrichSongsResult;
     };
 
@@ -88,6 +94,7 @@ export type PrepareGameStage =
   | "youtube_lookup"
   | "gemini_knowledge"
   | "gemini_web_search"
+  | "artist_catalog"
   | "database";
 
 export type EndGameResult = { deleted: boolean };
@@ -122,6 +129,7 @@ export type GameVoiceInstruction = {
 export type ReplayGameSetup = {
   players: number;
   language: GameLanguage;
+  mode: GameMode;
 };
 
 export type ReplayDecisionResult =

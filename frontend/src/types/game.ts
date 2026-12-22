@@ -1,3 +1,4 @@
+import type { ApiErrorCode } from "./api";
 export type SongListReadiness = {
   generatedSongCount: number;
   missingPlayableSongCount: number;
@@ -26,6 +27,8 @@ export type PrepareGameSessionResponse =
   | {
       canContinue: boolean;
       enrichment?: SongEnrichmentResult;
+      /** Set when every source was tried and the game still cannot start. */
+      failureReason?: ApiErrorCode;
       ready: false;
       readiness: SongListReadiness;
       session: null;
@@ -36,6 +39,7 @@ export type PrepareGameStage =
   | "youtube_lookup"
   | "gemini_knowledge"
   | "gemini_web_search"
+  | "artist_catalog"
   | "database";
 
 export type GamePlayer = {
@@ -85,5 +89,7 @@ export type CurrentGameSession = {
   players: GamePlayer[];
   decade: string;
   genre: string;
+  mode?: "classic" | "artist";
+  artist?: string;
   currentRound: GameRound | null;
 };

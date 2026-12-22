@@ -1,3 +1,4 @@
+import { AppError, type AppErrorCode } from "../utils/appError";
 import type {
   GamePlayer,
   GameSong,
@@ -36,6 +37,13 @@ import {
 } from "./songListEnricher";
 import { refillCurrentSongList } from "./songListRefillService";
 import {
+  addArtistDatabaseSongs,
+  refillArtistSongList,
+  shrinkArtistSongListToPlayable,
+} from "./artistSongListService";
+import { getArtistKey } from "./artistCatalogService";
+import { addPlayedArtistTitle } from "./artistHistoryStore";
+import {
   CLIP_DURATION_SECONDS,
   CLIP_START_END_MARGIN_SECONDS,
   LONG_VIDEO_THRESHOLD_SECONDS,
@@ -45,6 +53,9 @@ import {
 } from "../config/songRules";
 import {
   calculateAnswerPoints,
+  calculateTitleOnlyPoints,
+  judgeTitleOnlyLocally,
+  toTitleOnlyResult,
   judgeSongAnswer,
   judgeSongAnswerFromAudio,
   mergeJudgeResults,
@@ -89,6 +100,10 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
     players: createPlayers(currentSongList.request.players),
     decade: currentSongList.request.decade,
     genre: currentSongList.request.genre,
+    mode: currentSongList.request.mode ?? "classic",
+    ...(currentSongList.request.artist
+      ? { artist: currentSongList.request.artist }
+      : {}),
     currentPlayerIndex: 0,
     songs: selectGameSongs(currentSongList, songHistory),
     roundNumber: 0,
@@ -149,6 +164,7 @@ export async function prepareGameSession(
   const webSearchRefills = songList.refills?.web_search ?? 0;
   let stage: PrepareGameStage;
   let enrichment: EnrichSongsResult | undefined;
+  const isArtistMode = songList.request.mode === "artist";
 
   if (untriedSongCount > 0) {
     stage = "youtube_lookup";
@@ -159,7 +175,18 @@ export async function prepareGameSession(
     // Without YouTube quota, new Gemini songs could not be looked up either.
     if (enrichment.youtubeQuotaExceeded) {
       stage = "database";
-      databaseAddedSongs = await addDatabaseSongs();
+      databaseAddedSongs = isArtistMode
+        ? await addArtistDatabaseSongs()
+        : await addDatabaseSongs();
+    }
+  } else if (isArtistMode) {
+    // Artist mode: more songs from the artist's catalog, then the database.
+    stage = "artist_catalog";
+    refillAddedSongs = await refillArtistSongList();
+
+    if (refillAddedSongs === 0) {
+      stage = "database";
+      databaseAddedSongs = await addArtistDatabaseSongs();
     }
   } else if (knowledgeRefills < SONG_REFILL_KNOWLEDGE_ATTEMPTS) {
     stage = "gemini_knowledge";
@@ -172,10 +199,35 @@ export async function prepareGameSession(
     databaseAddedSongs = await addDatabaseSongs();
   }
 
-  const updatedReadiness = await getSongListReadiness();
+  let updatedReadiness = await getSongListReadiness();
+  // Why the game cannot start, if every source has been tried.
+  const failureReason: AppErrorCode = enrichment?.youtubeQuotaExceeded
+    ? "youtube_quota"
+    : ((await readCurrentSongList()).geminiErrorCode ?? "not_enough_songs");
+
+  // Artist mode, every source tried: share the songs found between the
+  // players (throws when too few are left for a game).
+  if (isArtistMode && stage === "database" && !updatedReadiness.readyToStart) {
+    try {
+      await shrinkArtistSongListToPlayable();
+    } catch (error) {
+      // Too few songs because YouTube or Gemini failed: say that instead.
+      if (failureReason !== "not_enough_songs") {
+        throw new AppError(
+          failureReason,
+          error instanceof Error ? error.message : "Too few songs.",
+        );
+      }
+
+      throw error;
+    }
+
+    updatedReadiness = await getSongListReadiness();
+  }
 
   const durationMs = Math.round(performance.now() - startedAt);
   const canContinue = !updatedReadiness.readyToStart && stage !== "database";
+  const hasFailed = !updatedReadiness.readyToStart && !canContinue;
 
   console.info(
     `[timing] prepare game total=${durationMs}ms stage=${stage} playable=${updatedReadiness.playableSongCount}/${updatedReadiness.targetSongCount}`,
@@ -199,6 +251,7 @@ export async function prepareGameSession(
       : {}),
     ready: updatedReadiness.readyToStart,
     canContinue,
+    ...(hasFailed ? { failureReason } : {}),
     durationMs,
   });
 
@@ -218,6 +271,7 @@ export async function prepareGameSession(
     readiness: updatedReadiness,
     stage,
     canContinue,
+    ...(hasFailed ? { failureReason } : {}),
     enrichment,
   };
 }
@@ -321,6 +375,11 @@ export async function startNextRound(): Promise<GameSession> {
     `Round ${nextRoundNumber} started for Player ${currentPlayer.id}.`,
   );
   await addSongToHistory(currentSong);
+
+  if (session.mode === "artist" && session.artist) {
+    await addPlayedArtistTitle(getArtistKey(session.artist), currentSong.title);
+  }
+
   await saveCurrentGameSession(session);
 
   await logGameEvent({
@@ -433,6 +492,7 @@ export async function submitAnswer(
   }
 
   const skipped = isPassAnswer(answer);
+  const isArtistMode = session.mode === "artist";
 
   if (session.status === "finished") {
     throw new Error("This game is already finished.");
@@ -451,11 +511,20 @@ export async function submitAnswer(
       source: "skip",
     };
   } else {
-    judgeResult = await judgeSongAnswer({
-      playerAnswer: answer,
-      correctArtist: currentRound.currentSong.artist,
-      correctTitle: currentRound.currentSong.title,
-    });
+    judgeResult =
+      (isArtistMode
+        ? judgeTitleOnlyLocally(answer, currentRound.currentSong.title)
+        : null) ??
+      (await judgeSongAnswer({
+        playerAnswer: answer,
+        correctArtist: currentRound.currentSong.artist,
+        correctTitle: currentRound.currentSong.title,
+      }));
+
+    if (isArtistMode) {
+      judgeResult = toTitleOnlyResult(judgeResult);
+    }
+
     textJudge = judgeResult;
 
     if (audio && !judgeResult.perfectMatch) {
@@ -464,12 +533,16 @@ export async function submitAnswer(
         audio,
         currentRound.currentSong,
       );
-      judgeResult = opinion.result;
+      judgeResult = isArtistMode
+        ? toTitleOnlyResult(opinion.result)
+        : opinion.result;
       audioJudge = opinion.audioJudge;
     }
   }
 
-  const points = calculateAnswerPoints(judgeResult);
+  const points = isArtistMode
+    ? calculateTitleOnlyPoints(judgeResult)
+    : calculateAnswerPoints(judgeResult);
 
   const player = session.players.find(
     (player) => player.id === currentRound.currentPlayer.id,
@@ -634,6 +707,7 @@ export async function prepareReplay(): Promise<ReplayGameSetup> {
   return {
     players: session.players.length,
     language: session.language,
+    mode: session.mode ?? "classic",
   };
 }
 
@@ -751,7 +825,8 @@ function selectGameSongs(
     currentSongList.songs.filter(hasPlayableYoutubeData),
   );
   if (playableSongs.length < currentSongList.targetSongCount) {
-    throw new Error(
+    throw new AppError(
+      "not_enough_songs",
       `Not enough playable songs. Required: ${currentSongList.targetSongCount}, available: ${playableSongs.length}.`,
     );
   }
@@ -759,6 +834,12 @@ function selectGameSongs(
     ...song,
     played: false,
   }));
+
+  // Artist mode keeps its own per-artist list of played songs instead.
+  if (currentSongList.request.mode === "artist") {
+    return selectDiverseGameSongs(gameSongs, currentSongList.targetSongCount);
+  }
+
   const { freshSongs, recentSongs } = partitionSongsByHistory(
     gameSongs,
     songHistory,

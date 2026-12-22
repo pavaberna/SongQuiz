@@ -5,7 +5,9 @@ export type TranscriptionContext =
   | "genre"
   | "player_count"
   | "song_answer"
-  | "replay_decision";
+  | "replay_decision"
+  | "artist"
+  | "confirmation";
 
 export type TranscribeAudioOptions = {
   context: TranscriptionContext;

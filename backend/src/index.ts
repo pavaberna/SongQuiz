@@ -64,7 +64,9 @@ import {
 } from "./config/songRules";
 import { transcriptionContexts } from "./types/speech";
 import type { TranscriptionContext } from "./types/speech";
-import type { HungarianSongMode } from "./types/song";
+import type { GameMode, HungarianSongMode } from "./types/song";
+import { generateArtistSongList } from "./services/artistSongListService";
+import { interpretArtistRequest } from "./services/artistInterpretationService";
 import { shuffleSongs } from "./services/songDiversityService";
 import {
   getUniqueSongs,
@@ -100,6 +102,7 @@ import {
   type SoundEffectKey,
 } from "./config/soundEffects";
 import { readSoundEffect } from "./services/soundEffectService";
+import { sendServerError } from "./utils/appError";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -170,8 +173,7 @@ app.get("/api/auth/me", requireAuth, async (_req, res) => {
     await saveUserProfile(res.locals.authUser);
     res.json({ user: res.locals.authUser });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -195,8 +197,7 @@ app.get("/api/dev/admin/test-logs", requireAdmin, async (_req, res) => {
 
     res.json({ users });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -210,8 +211,7 @@ app.post("/api/dev/test-log", async (req, res) => {
     await appendGameLogEntry(req.body.entry);
     res.status(204).send();
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -262,8 +262,7 @@ app.get("/api/dev/sound-effect-audio", async (req, res) => {
       return;
     }
 
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -288,8 +287,7 @@ app.get(
 
       res.json({ count: entries.length, entries });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      res.status(500).json({ error: message });
+      sendServerError(res, error);
     }
   },
 );
@@ -309,8 +307,7 @@ app.delete(
       await clearGameLogForUser(userStorageKey);
       res.status(204).send();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      res.status(500).json({ error: message });
+      sendServerError(res, error);
     }
   },
 );
@@ -379,12 +376,43 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       return;
     }
 
+    const mode: GameMode = req.body.mode === "artist" ? "artist" : "classic";
+
+    if (mode === "artist") {
+      const artist =
+        typeof req.body.artist === "string" ? req.body.artist.trim() : "";
+
+      if (!artist) {
+        res.status(400).json({ error: "artist is required in artist mode." });
+        return;
+      }
+
+      const savedSongList = await generateArtistSongList({
+        mode,
+        artist,
+        players,
+        decade: "mixed",
+        genre: "",
+        language,
+        hungarianSongMode,
+        songsPerPlayer,
+      });
+
+      res.json({
+        count: savedSongList.songs.length,
+        file: "runtime/users/current-song-list.json",
+        data: savedSongList,
+      });
+      return;
+    }
+
     if (!decade || !genre) {
       res.status(400).json({ error: "decade and genre are required." });
       return;
     }
 
     const request = {
+      mode,
       players,
       decade,
       genre,
@@ -408,8 +436,26 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       data: savedSongList,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
+  }
+});
+
+/** Artist mode: the artist's real name for a spoken or typed request, or null. */
+app.post("/api/dev/interpret-artist", async (req, res) => {
+  try {
+    const request =
+      typeof req.body.artist === "string" ? req.body.artist.trim() : "";
+
+    if (!request) {
+      res.status(400).json({ error: "artist is required." });
+      return;
+    }
+
+    const interpretation = await interpretArtistRequest(request);
+
+    res.json({ artist: interpretation?.artist ?? null });
+  } catch (error) {
+    sendServerError(res, error);
   }
 });
 
@@ -439,8 +485,7 @@ app.post("/api/dev/youtube-song", async (req, res) => {
 
     res.json(video);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -449,8 +494,7 @@ app.post("/api/dev/enrich-next-song", async (req, res) => {
     const result = await enrichNextSongWithYoutubeData();
     res.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -467,8 +511,7 @@ app.post("/api/dev/enrich-songs", async (req, res) => {
     const result = await enrichSongsWithYoutubeData(limit);
     res.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -478,8 +521,7 @@ app.get("/api/dev/song-list-readiness", async (req, res) => {
 
     res.json(songListReadiness);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -496,8 +538,7 @@ app.post("/api/dev/save-current-songs-to-cache", async (req, res) => {
       ...result,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -506,8 +547,7 @@ app.post("/api/dev/create-game-session", async (req, res) => {
     const createdGame = await createGameSessionFromCurrentSongList();
     res.json(createdGame);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -529,8 +569,7 @@ app.post("/api/dev/prepare-game-session", async (req, res) => {
 
     res.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -555,8 +594,7 @@ app.post("/api/dev/start-round", async (req, res) => {
 
     res.json({ session, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -570,8 +608,7 @@ app.get("/api/dev/current-game-session", async (req, res) => {
       return;
     }
 
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -583,8 +620,7 @@ app.post("/api/dev/pause-game", async (req, res) => {
     };
     res.json({ session, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -596,8 +632,7 @@ app.post("/api/dev/resume-game", async (req, res) => {
 
     res.json({ session, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -611,8 +646,7 @@ app.post("/api/dev/finish-game", async (req, res) => {
 
     res.json({ session, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -621,8 +655,7 @@ app.post("/api/dev/end-game", async (req, res) => {
     const session = await endGame();
     res.json(session);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -642,8 +675,7 @@ app.post("/api/dev/submit-answer", async (req, res) => {
 
     res.json({ result, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -664,8 +696,7 @@ app.get("/api/dev/game-summary", async (req, res) => {
 
     res.json({ summary, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -683,8 +714,7 @@ app.post("/api/dev/game-command", async (req, res) => {
 
     res.json({ result });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -727,8 +757,7 @@ app.post(
 
       res.json({ text });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      res.status(500).json({ error: message });
+      sendServerError(res, error);
     }
   },
 );
@@ -785,8 +814,7 @@ app.post(
 
       res.json({ transcript: text, result, voice });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      res.status(500).json({ error: message });
+      sendServerError(res, error);
     }
   },
 );
@@ -829,8 +857,7 @@ app.get("/api/dev/voice-line", async (req, res) => {
       text,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -882,8 +909,7 @@ app.get("/api/dev/voice-line-audio", async (req, res) => {
     res.setHeader("X-Voice-Cache", "MISS");
     res.send(speech.audioBuffer);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -929,8 +955,7 @@ app.post("/api/dev/voice-line-preview", async (req, res) => {
 
     res.json({ language: checkedLanguage, key: checkedKey, params, text });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -1006,8 +1031,7 @@ app.post("/api/dev/voice-line-audio-preview", async (req, res) => {
     res.setHeader("X-Voice-Cache", "MISS");
     res.send(speech.audioBuffer);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -1021,8 +1045,7 @@ app.post("/api/dev/play-again", async (req, res) => {
 
     res.json({ setup, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 
@@ -1044,8 +1067,7 @@ app.post("/api/dev/replay-decision", async (req, res) => {
 
     res.json({ result, voice });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    res.status(500).json({ error: message });
+    sendServerError(res, error);
   }
 });
 

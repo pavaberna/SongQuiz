@@ -8,7 +8,10 @@ export function getAnswerSoundEffect(
     return "answer_missing";
   }
 
-  if (response.result.pointsAwarded === 25) {
+  // Classic: 25 points. Artist mode: a correct title (10 points) is the
+  // best answer there, so it gets the same sound.
+  if (response.result.pointsAwarded === 25 ||
+    response.result.judgeResult.perfectMatch) {
     return "answer_perfect";
   }
 

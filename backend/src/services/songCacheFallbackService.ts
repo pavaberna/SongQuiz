@@ -116,7 +116,7 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
   };
 }
 
-function trackToStoredSong(track: Track): StoredSong {
+export function trackToStoredSong(track: Track): StoredSong {
   return {
     artist: track.artist,
     duration: track.duration,

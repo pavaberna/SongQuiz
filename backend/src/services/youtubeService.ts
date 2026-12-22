@@ -2,6 +2,7 @@ import axios from "axios";
 import { google } from "googleapis";
 import { parse, toSeconds } from "iso8601-duration";
 import YouTube from "youtube-sr";
+import type { Video } from "youtube-sr";
 import {
   MIN_PLAYABLE_DURATION_SECONDS,
   MAX_PLAYABLE_DURATION_SECONDS,
@@ -64,27 +65,64 @@ function isYoutubeQuotaCurrentlyExhausted(): boolean {
   return true;
 }
 
-function isGoogleQuotaExceededError(error: unknown): boolean {
-  const googleError = error as {
-    code?: number;
-    response?: {
-      data?: {
-        error?: {
-          errors?: { reason?: string }[];
-        };
+type GoogleApiError = {
+  code?: number;
+  message?: string;
+  response?: {
+    data?: {
+      error?: {
+        errors?: { message?: string; reason?: string }[];
       };
-      status?: number;
     };
+    status?: number;
   };
+};
+
+const QUOTA_REASONS = new Set([
+  "quotaExceeded",
+  "dailyLimitExceeded",
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+]);
+
+function getGoogleErrorTexts(error: unknown): string[] {
+  const googleError = error as GoogleApiError;
+
+  return [
+    googleError.message ?? "",
+    ...(googleError.response?.data?.error?.errors?.map(
+      (item) => item.message ?? "",
+    ) ?? []),
+  ];
+}
+
+// The daily search quota used to come back as 403 quotaExceeded; since
+// December 2026 Google answers 429 rateLimitExceeded with "Search Queries per
+// day" in the message. Both, and per-minute limits, send the search to youtube-sr.
+function isGoogleQuotaExceededError(error: unknown): boolean {
+  const googleError = error as GoogleApiError;
   const status = googleError.response?.status ?? googleError.code;
   const reasons =
     googleError.response?.data?.error?.errors?.map((item) => item.reason) ?? [];
 
   return (
-    status === 403 &&
+    (status === 403 || status === 429) &&
+    (reasons.some((reason) => reason !== undefined && QUOTA_REASONS.has(reason)) ||
+      getGoogleErrorTexts(error).some((text) => /quota exceeded/i.test(text)))
+  );
+}
+
+/** A daily limit (not a per-minute one): skip the API until the reset. */
+function isGoogleDailyQuotaError(error: unknown): boolean {
+  const reasons =
+    (error as GoogleApiError).response?.data?.error?.errors?.map(
+      (item) => item.reason,
+    ) ?? [];
+
+  return (
     reasons.some(
       (reason) => reason === "quotaExceeded" || reason === "dailyLimitExceeded",
-    )
+    ) || getGoogleErrorTexts(error).some((text) => /per day/i.test(text))
   );
 }
 
@@ -93,7 +131,10 @@ async function runYoutubeRequest<T>(request: () => Promise<T>): Promise<T> {
     return await request();
   } catch (error) {
     if (isGoogleQuotaExceededError(error)) {
-      quotaExhaustedDate = getPacificDateKey();
+      if (isGoogleDailyQuotaError(error)) {
+        quotaExhaustedDate = getPacificDateKey();
+      }
+
       throw new YoutubeQuotaExceededError();
     }
 
@@ -129,8 +170,21 @@ export async function findYoutubeVideoForSong(
   }
 }
 
-// Keeps the original quota error visible to callers (e.g. to trigger the DB
-// cache fallback) whenever the fallback search can't find a match either.
+/** The youtube-sr search itself failed (blocked, network), not just no match. */
+class FallbackSearchUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(
+      `youtube-sr search failed: ${cause instanceof Error ? cause.message : "unknown error"}`,
+    );
+    this.name = "FallbackSearchUnavailableError";
+  }
+}
+
+// The quota error reaches callers (and sends preparation to the database
+// fallback) only when the fallback search cannot run at all. A fallback
+// search that ran but found no matching video is an ordinary miss for this
+// song: before 2026-12-22 it also counted as quota, which skipped every
+// Gemini refill and failed games whenever the API quota was used up.
 async function findYoutubeVideoOrQuotaError(
   params: FindYoutubeVideoParams,
   query: string,
@@ -139,8 +193,12 @@ async function findYoutubeVideoOrQuotaError(
   try {
     return await findYoutubeVideoUsingFallbackSearch(params, query);
   } catch (fallbackError) {
-    console.warn("Fallback YouTube search also failed:", fallbackError);
-    throw quotaError;
+    if (fallbackError instanceof FallbackSearchUnavailableError) {
+      console.warn("Fallback YouTube search is unavailable:", fallbackError.message);
+      throw quotaError;
+    }
+
+    throw fallbackError;
   }
 }
 
@@ -228,14 +286,48 @@ async function findYoutubeVideoUsingOfficialApi(
   return selectMatchingVideo(params, videoMatches, query);
 }
 
+// A request that never got an answer from YouTube: youtube-sr cannot be used.
+const FALLBACK_NETWORK_ERROR =
+  /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|socket|network|status code|\b(403|429|5\d\d)\b|captcha/i;
+
+/**
+ * youtube-sr search. Its parser sometimes throws on one odd result page
+ * ("Cannot read properties of undefined (reading 'browseId')"): that query is
+ * retried without "official audio" and, failing again, is an ordinary miss.
+ * Only a network or HTTP failure means youtube-sr is unavailable.
+ */
+async function searchWithYoutubeSr(
+  params: FindYoutubeVideoParams,
+  query: string,
+): Promise<Video[]> {
+  const queries = [query, `${params.artist} ${params.title}`];
+  let lastError: unknown;
+
+  for (const currentQuery of queries) {
+    try {
+      return await YouTube.search(currentQuery, { limit: 8, type: "video" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      if (FALLBACK_NETWORK_ERROR.test(message)) {
+        throw new FallbackSearchUnavailableError(error);
+      }
+
+      lastError = error;
+      console.warn(`youtube-sr could not parse the results for "${currentQuery}": ${message}`);
+    }
+  }
+
+  throw new Error(
+    `youtube-sr could not read the search results: ${lastError instanceof Error ? lastError.message : "unknown error"}`,
+  );
+}
+
 async function findYoutubeVideoUsingFallbackSearch(
   params: FindYoutubeVideoParams,
   query: string,
 ): Promise<YoutubeSongMatch> {
-  const searchResults = await YouTube.search(query, {
-    limit: 8,
-    type: "video",
-  });
+  const searchResults = await searchWithYoutubeSr(params, query);
 
   const videoMatches: YoutubeVideoMatch[] = [];
 

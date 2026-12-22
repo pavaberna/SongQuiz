@@ -48,4 +48,14 @@ export const enVoiceLines: VoiceLineCatalog = {
     "A new game is starting. Which decade would you like the songs to be from?",
   pass_hint: "If you do not know the answer, just say pass or skip.",
   setup_retry: "I didn't understand. Could you repeat that?",
+  ask_artist: "Which artist's songs would you like to hear?",
+  restart_ask_artist:
+    "A new game is starting. Which artist's songs would you like to hear?",
+  artist_not_found:
+    "I could not find that artist. Say the name again, or choose another artist.",
+  artist_confirm: ({ artist }) => `I understood: ${artist}. Shall we start?`,
+  explain_rules_artist:
+    "The game is simple: every player hears a part of a song by the chosen artist. When the song ends, say only the song title. A correct title is worth 10 points, a wrong one 0. Ready? Let's start!",
+  answer_title_miss: ({ correctTitle }) =>
+    `Not quite. The correct title is ${correctTitle}.`,
 };

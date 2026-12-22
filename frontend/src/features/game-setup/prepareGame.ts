@@ -1,3 +1,4 @@
+import { ApiError } from "../../api/apiError";
 import { prepareGameSession } from "../../api/gameApi";
 import type { PreparedGameSession } from "../../types/game";
 
@@ -17,9 +18,15 @@ export async function prepareGame(
     }
 
     if (!result.canContinue) {
-      break;
+      throw new ApiError(
+        result.failureReason ?? "not_enough_songs",
+        `Not enough playable songs were found (${result.readiness.playableSongCount}/${result.readiness.targetSongCount}).`,
+      );
     }
   }
 
-  throw new Error("Not enough playable songs were found.");
+  throw new ApiError(
+    "not_enough_songs",
+    "Not enough playable songs were found.",
+  );
 }

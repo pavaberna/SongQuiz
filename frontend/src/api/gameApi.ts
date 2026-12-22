@@ -1,4 +1,3 @@
-import type { ApiErrorResponse } from "../types/api";
 import type {
   CurrentGameSession,
   PrepareGameSessionResponse,
@@ -6,6 +5,7 @@ import type {
 } from "../types/game";
 import type { GameSummaryResponse } from "../types/gameSummary";
 import { API_BASE_URL } from "./apiConfig";
+import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
 
 export async function prepareGameSession(
@@ -24,13 +24,9 @@ export async function prepareGameSession(
   });
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Game preparation failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Game preparation failed with status ${response.status}.`,
     );
   }
 
@@ -43,7 +39,9 @@ export async function prepareGameSession(
   return data;
 }
 
-export async function startRound(signal?: AbortSignal): Promise<StartRoundResponse> {
+export async function startRound(
+  signal?: AbortSignal,
+): Promise<StartRoundResponse> {
   const url = new URL("/api/dev/start-round", API_BASE_URL);
 
   const response = await apiFetch(url, {
@@ -52,13 +50,9 @@ export async function startRound(signal?: AbortSignal): Promise<StartRoundRespon
   });
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Starting the round failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Starting the round failed with status ${response.status}.`,
     );
   }
 
@@ -79,11 +73,7 @@ export async function getGameSummary(): Promise<GameSummaryResponse> {
   });
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(errorData?.error ?? "no game summary response");
+    throw await readApiError(response, "no game summary response");
   }
 
   const data = (await response.json()) as GameSummaryResponse;
@@ -107,13 +97,9 @@ export async function getCurrentGameSession(): Promise<CurrentGameSession | null
   }
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Loading the current game failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Loading the current game failed with status ${response.status}.`,
     );
   }
 

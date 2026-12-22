@@ -11,9 +11,20 @@ export type StaticVoiceLineKey =
   | "setup_retry"
   | "ask_play_again"
   | "restart_ask_decade"
-  | "game_stopped";
+  | "game_stopped"
+  | "ask_artist"
+  | "restart_ask_artist"
+  | "artist_not_found"
+  | "explain_rules_artist";
+
+/** Artist mode: "I understood: <artist>. Shall we start?" */
+export type ArtistConfirmVoiceInstruction = {
+  key: "artist_confirm";
+  params: { artist: string };
+};
 
 export type VoiceInstruction =
+  | ArtistConfirmVoiceInstruction
   | AnswerVoiceInstruction
   | RoundVoiceInstruction
   | GameSummaryVoiceInstruction;

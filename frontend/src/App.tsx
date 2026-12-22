@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { askUntilValid } from "./features/game-setup/askUntilValid";
 import { GameSetup } from "./features/game-setup/GameSetup";
-import { generateSongs } from "./api/songApi";
+import { generateSongs, interpretArtist } from "./api/songApi";
+import { parseYesNo } from "./features/game-setup/parseYesNo";
+import type { GenerateSongRequest } from "./types/song";
 import { parsePlayerCount } from "./features/game-setup/parsePlayerCount";
 import { parseTextAnswer } from "./features/game-setup/parseTextAnswer";
 import { prepareGame } from "./features/game-setup/prepareGame";
@@ -30,6 +32,8 @@ import { sendGameCommand } from "./api/gameCommandApi";
 import { AppLayout } from "./components/layout/AppLayout";
 import { DEFAULT_GAME_SETTINGS } from "./config/gameSettings";
 import type { GameSettings } from "./types/settings";
+import type { ApiErrorCode } from "./types/api";
+import { ApiError } from "./api/apiError";
 import { unlockAudioRecording } from "./audio/recordAudio";
 import { saveGameError } from "./services/gameLogStore";
 import {
@@ -51,11 +55,21 @@ function isSetupCancelled(error: unknown): boolean {
 
 class GameSetupError extends Error {
   stage: GameSetupErrorStage;
+  code: ApiErrorCode | null;
+  params?: Record<string, string | number>;
 
   constructor(stage: GameSetupErrorStage, cause: unknown) {
     super(cause instanceof Error ? cause.message : "Unknown error.");
     this.name = "GameSetupError";
     this.stage = stage;
+    // fetch() rejects with a TypeError when the server cannot be reached.
+    this.code =
+      cause instanceof ApiError
+        ? cause.code
+        : cause instanceof TypeError
+          ? "network"
+          : null;
+    this.params = cause instanceof ApiError ? cause.params : undefined;
   }
 }
 
@@ -83,6 +97,7 @@ const setupErrorLabels: Record<
     first_round: "Az első kör elindítása nem sikerült.",
     game_preparation: "A játszható dalok előkészítése nem sikerült.",
     genre: "A műfaj bekérése nem sikerült.",
+    artist: "Az előadó bekérése nem sikerült.",
     player_count: "A játékosok számának bekérése nem sikerült.",
     preparation_voice: "Az előkészítő szöveg lejátszása nem sikerült.",
     round_voice: "Az első kör bemondása nem sikerült.",
@@ -93,6 +108,7 @@ const setupErrorLabels: Record<
     first_round: "Starting the first round failed.",
     game_preparation: "Preparing playable songs failed.",
     genre: "Getting the genre failed.",
+    artist: "Getting the artist failed.",
     player_count: "Getting the player count failed.",
     preparation_voice: "Playing the preparation message failed.",
     round_voice: "Announcing the first round failed.",
@@ -100,18 +116,86 @@ const setupErrorLabels: Record<
   },
 };
 
-function getSetupErrorMessage(
-  error: unknown,
-  language: GameLanguage,
-): string {
+type ErrorParams = Record<string, string | number> | undefined;
+
+const errorReasonMessages: Record<
+  GameLanguage,
+  Record<ApiErrorCode, (params: ErrorParams) => string>
+> = {
+  hu: {
+    gemini_quota: () =>
+      "A Gemini (a dalokat válogató MI) elérte a használati keretét. Próbáld újra pár perc múlva; ha nem múlik el, a Google AI Studióban nézd meg a keretet és a számlázást.",
+    gemini_overloaded: () =>
+      "A Gemini most túlterhelt vagy átmenetileg nem elérhető (a Google oldalán van a hiba). Próbáld újra pár perc múlva.",
+    gemini_auth: () =>
+      "A Gemini nem fogadja el az API-kulcsot: hiányzik, érvénytelen, vagy gond van a számlázással. Ellenőrizd a szerveren a GEMINI_API_KEY-t.",
+    gemini_network: () =>
+      "A szerver nem éri el a Geminit (hálózati hiba). Próbáld újra kicsit később.",
+    gemini_error: () => "A Gemini hibás vagy üres választ adott. Próbáld újra.",
+    youtube_quota: () =>
+      "Elfogyott a napi YouTube-keret, és a tartalék keresés sem működik, ezért az új dalokhoz nem lehet videót keresni. A keret magyar idő szerint reggel 9-kor nullázódik.",
+    not_enough_songs: () =>
+      "Nincs elég lejátszható dal ehhez a beállításhoz. Válassz tágabb évtizedet, kevesebb vagy más műfajt, vagy kevesebb dalt játékosonként.",
+    artist_no_songs: (params) =>
+      `Nem találtam dalokat ettől az előadótól: ${params?.artist ?? ""}.`,
+    artist_too_few_songs: (params) =>
+      `${params?.artist ?? "Az előadó"} dalaiból csak ${params?.count ?? 0} lejátszható, ez ${params?.players ?? ""} játékosnak kevés (fejenként legalább 2 kell).`,
+    server_error: () => "Váratlan hiba történt a szerveren.",
+    server_unavailable: () =>
+      "A szerver most nem elérhető, lehet, hogy éppen újraindul. Próbáld újra egy perc múlva.",
+    network: () =>
+      "Nincs kapcsolat a szerverrel. Ellenőrizd az internetkapcsolatot.",
+  },
+  en: {
+    gemini_quota: () =>
+      "Gemini (the AI that picks the songs) has reached its usage limit. Try again in a few minutes; if it persists, check the quota and billing in Google AI Studio.",
+    gemini_overloaded: () =>
+      "Gemini is overloaded or temporarily unavailable (a problem on Google's side). Try again in a few minutes.",
+    gemini_auth: () =>
+      "Gemini does not accept the API key: it is missing, invalid, or there is a billing problem. Check GEMINI_API_KEY on the server.",
+    gemini_network: () =>
+      "The server cannot reach Gemini (network error). Try again a bit later.",
+    gemini_error: () => "Gemini sent an invalid or empty answer. Try again.",
+    youtube_quota: () =>
+      "The daily YouTube quota is used up and the backup search does not work either, so no videos can be found for new songs. The quota resets at midnight Pacific time.",
+    not_enough_songs: () =>
+      "There are not enough playable songs for these settings. Choose a wider decade, fewer or other genres, or fewer songs per player.",
+    artist_no_songs: (params) =>
+      `No songs were found for this artist: ${params?.artist ?? ""}.`,
+    artist_too_few_songs: (params) =>
+      `Only ${params?.count ?? 0} songs by ${params?.artist ?? "the artist"} are playable, too few for ${params?.players ?? ""} players (at least 2 each).`,
+    server_error: () => "An unexpected server error happened.",
+    server_unavailable: () =>
+      "The server is not available right now, it may be restarting. Try again in a minute.",
+    network: () =>
+      "There is no connection to the server. Check your internet connection.",
+  },
+};
+
+/** Codes whose message alone does not say enough: the raw error is shown too. */
+const CODES_WITH_DETAILS = new Set<ApiErrorCode>([
+  "server_error",
+  "gemini_error",
+]);
+
+function getSetupErrorMessage(error: unknown, language: GameLanguage): string {
   if (!(error instanceof GameSetupError)) {
     return language === "hu" ? "Ismeretlen hiba történt." : "Unknown error.";
   }
 
   const label = setupErrorLabels[language][error.stage];
   const detailLabel = language === "hu" ? "Részletek" : "Details";
+  const details = `${detailLabel}: ${error.message}`;
 
-  return `${label} ${detailLabel}: ${error.message}`;
+  if (error.code === null) {
+    return `${label} ${details}`;
+  }
+
+  const reason = errorReasonMessages[language][error.code](error.params);
+
+  return CODES_WITH_DETAILS.has(error.code)
+    ? `${label} ${reason} ${details}`
+    : `${label} ${reason}`;
 }
 
 function App() {
@@ -126,11 +210,12 @@ function App() {
   const [players, setPlayers] = useState<number | null>(null);
   const [decade, setDecade] = useState<string | null>(null);
   const [genre, setGenre] = useState<string | null>(null);
+  const [artist, setArtist] = useState<string | null>(null);
   const [currentRound, setCurrentRound] = useState<GameRound | null>(null);
   const [isRestoredGamePaused, setIsRestoredGamePaused] = useState(false);
-  const [manualReplayPlayers, setManualReplayPlayers] = useState<
-    number | null
-  >(null);
+  const [manualReplayPlayers, setManualReplayPlayers] = useState<number | null>(
+    null,
+  );
   const isStartingNewGameRef = useRef(false);
   const setupAbortControllerRef = useRef<AbortController | null>(null);
 
@@ -156,8 +241,12 @@ function App() {
 
         setLanguage(session.language);
         setPlayers(session.players.length);
-        setDecade(session.decade);
-        setGenre(session.genre);
+        if (session.mode === "artist") {
+          setArtist(session.artist ?? null);
+        } else {
+          setDecade(session.decade);
+          setGenre(session.genre);
+        }
         setIsRestoredGamePaused(true);
         setCurrentRound(session.currentRound);
 
@@ -193,7 +282,10 @@ function App() {
     try {
       await sendGameCommand("end");
     } catch (cleanupError) {
-      console.error("Failed to delete the current game after an error.", cleanupError);
+      console.error(
+        "Failed to delete the current game after an error.",
+        cleanupError,
+      );
     }
 
     setCurrentRound(null);
@@ -201,84 +293,174 @@ function App() {
     setPlayers(null);
     setDecade(null);
     setGenre(null);
+    setArtist(null);
     setTranscript(null);
     setIsSetupPaused(false);
     setIsVoicePlaying(false);
     setStartError(getSetupErrorMessage(error, errorLanguage));
   }
 
+  /**
+   * Artist mode: the artist's real name. Typed names (button control) are
+   * looked up once; spoken names are looked up, then confirmed by voice.
+   */
+  async function askForArtist(
+    isRestart: boolean,
+    signal: AbortSignal,
+    typedArtist?: string,
+  ): Promise<string> {
+    if (typedArtist !== undefined) {
+      setSetupStatus("transcribing");
+      const artistName = await interpretArtist(typedArtist, signal);
+
+      if (artistName === null) {
+        throw new Error(
+          language === "hu"
+            ? `Nem találtam ilyen előadót: ${typedArtist}.`
+            : `No artist was found for: ${typedArtist}.`,
+        );
+      }
+
+      return artistName;
+    }
+
+    let questionKey: StaticVoiceLineKey = isRestart
+      ? "restart_ask_artist"
+      : "ask_artist";
+
+    while (true) {
+      const artistAnswer = await askUntilValid({
+        language,
+        onStatusChange: setSetupStatus,
+        parseAnswer: parseTextAnswer,
+        signal,
+        transcriptionContext: "artist",
+        voiceLineKey: questionKey,
+      });
+
+      setTranscript(artistAnswer.transcript);
+      setSetupStatus("transcribing");
+
+      const artistName = await interpretArtist(artistAnswer.value, signal);
+
+      if (artistName === null) {
+        questionKey = "artist_not_found";
+        continue;
+      }
+
+      setArtist(artistName);
+
+      const confirmation = await askUntilValid({
+        language,
+        onStatusChange: setSetupStatus,
+        parseAnswer: parseYesNo,
+        signal,
+        transcriptionContext: "confirmation",
+        voiceLineKey: { key: "artist_confirm", params: { artist: artistName } },
+      });
+
+      if (confirmation.value === "yes") {
+        return artistName;
+      }
+
+      setArtist(null);
+      questionKey = "ask_artist";
+    }
+  }
+
   async function setupGame(
     playerCount: number,
-    decadeVoiceLineKey: StaticVoiceLineKey,
+    isRestart: boolean,
     signal: AbortSignal,
-    preset?: { decade: string; genre: string },
+    preset?: { decade: string; genre: string; artist?: string },
   ) {
-    let trimmedDecade: string;
-    let trimmedGenre: string;
+    const gameMode = settings.gameMode;
+    let request: GenerateSongRequest;
 
-    if (preset !== undefined) {
-      trimmedDecade = preset.decade;
-      trimmedGenre = preset.genre;
-      setDecade(trimmedDecade);
-      setGenre(trimmedGenre);
+    if (gameMode === "artist") {
+      const artistName = await runSetupStep("artist", () =>
+        askForArtist(isRestart, signal, preset?.artist),
+      );
+
+      setArtist(artistName);
+      request = {
+        artist: artistName,
+        decade: "mixed",
+        genre: "",
+        hungarianSongMode: settings.hungarianSongMode,
+        language,
+        mode: "artist",
+        players: playerCount,
+        songsPerPlayer: settings.songsPerPlayer,
+      };
     } else {
-      const decadeAnswer = await runSetupStep("decade", () =>
-        askUntilValid({
-          language,
-          onStatusChange: setSetupStatus,
-          parseAnswer: parseMusicPeriod,
-          signal,
-          transcriptionContext: "decade",
-          voiceLineKey: decadeVoiceLineKey,
-        }),
-      );
+      let trimmedDecade: string;
+      let trimmedGenre: string;
 
-      trimmedDecade = decadeAnswer.value;
+      if (preset !== undefined) {
+        trimmedDecade = preset.decade;
+        trimmedGenre = preset.genre;
+        setDecade(trimmedDecade);
+        setGenre(trimmedGenre);
+      } else {
+        const decadeAnswer = await runSetupStep("decade", () =>
+          askUntilValid({
+            language,
+            onStatusChange: setSetupStatus,
+            parseAnswer: parseMusicPeriod,
+            signal,
+            transcriptionContext: "decade",
+            voiceLineKey: isRestart ? "restart_ask_decade" : "ask_decade",
+          }),
+        );
 
-      setDecade(trimmedDecade);
-      setTranscript(decadeAnswer.transcript);
+        trimmedDecade = decadeAnswer.value;
 
-      const genreAnswer = await runSetupStep("genre", () =>
-        askUntilValid({
-          language,
-          onStatusChange: setSetupStatus,
-          parseAnswer: parseTextAnswer,
-          signal,
-          transcriptionContext: "genre",
-          voiceLineKey: "ask_genre",
-        }),
-      );
+        setDecade(trimmedDecade);
+        setTranscript(decadeAnswer.transcript);
 
-      trimmedGenre = genreAnswer.value;
+        const genreAnswer = await runSetupStep("genre", () =>
+          askUntilValid({
+            language,
+            onStatusChange: setSetupStatus,
+            parseAnswer: parseTextAnswer,
+            signal,
+            transcriptionContext: "genre",
+            voiceLineKey: "ask_genre",
+          }),
+        );
 
-      setGenre(trimmedGenre);
-      setTranscript(genreAnswer.transcript);
+        trimmedGenre = genreAnswer.value;
+
+        setGenre(trimmedGenre);
+        setTranscript(genreAnswer.transcript);
+      }
+
+      request = {
+        decade: trimmedDecade,
+        genre: trimmedGenre,
+        hungarianSongMode: settings.hungarianSongMode,
+        language,
+        mode: "classic",
+        players: playerCount,
+        songsPerPlayer: settings.songsPerPlayer,
+      };
     }
 
     setSetupStatus("generating");
 
     const gamePromise = runSetupStep("song_generation", () =>
-      generateSongs(
-        {
-          decade: trimmedDecade,
-          genre: trimmedGenre,
-          hungarianSongMode: settings.hungarianSongMode,
-          language,
-          players: playerCount,
-          songsPerPlayer: settings.songsPerPlayer,
-        },
-        signal,
-      ),
+      generateSongs(request, signal),
     ).then(() => {
       setSetupStatus("preparing");
 
-      return runSetupStep("game_preparation", () =>
-        prepareGame(signal),
-      );
+      return runSetupStep("game_preparation", () => prepareGame(signal));
     });
 
+    const rulesVoiceLineKey: StaticVoiceLineKey =
+      gameMode === "artist" ? "explain_rules_artist" : "explain_rules";
     const preparationVoiceLineKey: StaticVoiceLineKey = settings.playRules
-      ? "explain_rules"
+      ? rulesVoiceLineKey
       : "game_starting_soon";
 
     setIsVoicePlaying(true);
@@ -357,14 +539,15 @@ function App() {
 
       setTranscript(playerAnswer.transcript);
       setPlayers(parsedPlayers);
-      await setupGame(parsedPlayers, "ask_decade", signal);
+      await setupGame(parsedPlayers, false, signal);
     });
   }
 
   async function handleManualStart(values: ManualSetupValues) {
     await runNewGameSetup(async (signal) => {
       setPlayers(values.players);
-      await setupGame(values.players, "ask_decade", signal, {
+      await setupGame(values.players, false, signal, {
+        artist: values.artist,
         decade: values.decade,
         genre: values.genre,
       });
@@ -390,6 +573,7 @@ function App() {
     setStartError(null);
     setTranscript(null);
     setGenre(null);
+    setArtist(null);
     setCurrentRound(null);
     setIsRestoredGamePaused(false);
     setManualReplayPlayers(null);
@@ -437,17 +621,14 @@ function App() {
     setIsRestoredGamePaused(false);
     setDecade(null);
     setGenre(null);
+    setArtist(null);
     setTranscript(null);
     setStartError(null);
 
     setLanguage(setup.language);
     setPlayers(setup.players);
     try {
-      await setupGame(
-        setup.players,
-        "restart_ask_decade",
-        setupController.signal,
-      );
+      await setupGame(setup.players, true, setupController.signal);
     } catch (error) {
       if (isSetupCancelled(error)) {
         return;
@@ -487,9 +668,7 @@ function App() {
     stopVoicePlayback();
     stopSoundEffects();
 
-    void sendGameCommand("end").catch((error: unknown) =>
-      console.error(error),
-    );
+    void sendGameCommand("end").catch((error: unknown) => console.error(error));
 
     handleGameEnd();
   }
@@ -504,6 +683,7 @@ function App() {
     setPlayers(null);
     setDecade(null);
     setGenre(null);
+    setArtist(null);
     setTranscript(null);
     setStartError(null);
     setSetupStatus("idle");
@@ -542,6 +722,7 @@ function App() {
           setupStatus={setupStatus}
           transcript={transcript}
           players={players}
+          artist={artist}
           decade={decade}
           genre={genre}
           settings={settings}

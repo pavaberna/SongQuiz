@@ -1,6 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import type { ContentListUnion, GenerateContentConfig } from "@google/genai";
 
+import { AppError, toGeminiError } from "../utils/appError";
+
 export const GEMINI_PRIMARY_MODEL =
   process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
 
@@ -96,7 +98,7 @@ export async function generateTextWithFallback({
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is missing.");
+    throw new AppError("gemini_auth", "GEMINI_API_KEY is missing.");
   }
 
   const ai = new GoogleGenAI({ apiKey });
@@ -132,7 +134,7 @@ export async function generateTextWithFallback({
       lastError = error;
 
       if (!isRetryableError(error)) {
-        throw error;
+        throw toGeminiError(error);
       }
 
       console.warn(
@@ -147,5 +149,5 @@ export async function generateTextWithFallback({
     }
   }
 
-  throw lastError;
+  throw toGeminiError(lastError);
 }

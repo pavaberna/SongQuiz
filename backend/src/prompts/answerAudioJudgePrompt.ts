@@ -25,8 +25,12 @@ RULES:
 4. Ignore a missing or extra leading article ("The", "A", "Az") and small suffix differences.
 5. Word order does not matter: the title may come before the artist. Extra wrong guesses do not cancel a correct part.
 6. If the track has several credited artists, naming the main or a prominent featured artist makes "artistCorrect" true.
+7. Only the Correct Artist given above counts. Naming a different artist is wrong even if that artist also recorded, covered or sampled this song, shares a producer or members with the correct artist, or is often confused with it (for example "Boney M." for an Eruption song). Do not use your own knowledge of other versions to accept another artist.
 
-BOOLEAN DEFINITIONS:
+FIELDS, IN THIS ORDER:
+- "heardArtist": the artist name the player actually said, written as you hear it (empty string if none). Write the name they said, not the correct one.
+- "heardTitle": the song title the player actually said (empty string if none).
+- Then compare: "artistCorrect" is true only if "heardArtist" is the Correct Artist (or a plausible pronunciation of it), never another artist.
 - "artistCorrect": the player audibly named the artist.
 - "titleCorrect": the player audibly named the song title.
 - "fullArtistMatch": EVERY credited artist was audibly named.
@@ -34,6 +38,8 @@ BOOLEAN DEFINITIONS:
 
 Return ONLY a JSON object:
 {
+  "heardArtist": string,
+  "heardTitle": string,
   "artistCorrect": boolean,
   "titleCorrect": boolean,
   "fullArtistMatch": boolean,

@@ -3,6 +3,7 @@ import type { GameLanguage } from "./language";
 export type ReplaySetup = {
   players: number;
   language: GameLanguage;
+  mode?: "classic" | "artist";
 };
 
 export type ReplayDecisionResult =

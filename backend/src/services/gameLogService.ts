@@ -17,7 +17,9 @@ function isSetupTranscript(entry: Record<string, unknown>): boolean {
     typeof entry.accepted === "boolean" &&
     (entry.context === "player_count" ||
       entry.context === "decade" ||
-      entry.context === "genre") &&
+      entry.context === "genre" ||
+      entry.context === "artist" ||
+      entry.context === "confirmation") &&
     (entry.parsedValue === null ||
       typeof entry.parsedValue === "number" ||
       typeof entry.parsedValue === "string") &&

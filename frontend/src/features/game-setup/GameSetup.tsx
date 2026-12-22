@@ -22,6 +22,12 @@ const textByLanguage = {
     playersLabel: "Játékosok",
     decadeLabel: "Évtized",
     genreLabel: "Műfaj",
+    artistLabel: "Előadó",
+    modeLabel: "Játékmód",
+    classicMode: "Klasszikus",
+    artistMode: "Előadó",
+    classicModeHint: "Előadó és cím kitalálása",
+    artistModeHint: "Egy előadó dalai, csak a címet kell mondani",
     recordingStatus: "Hallgatlak...",
     speakingStatus: "A játék beszél...",
     transcribingStatus: "Válasz feldolgozása...",
@@ -37,6 +43,12 @@ const textByLanguage = {
     playersLabel: "Players",
     decadeLabel: "Decade",
     genreLabel: "Genre",
+    artistLabel: "Artist",
+    modeLabel: "Game mode",
+    classicMode: "Classic",
+    artistMode: "Artist",
+    classicModeHint: "Guess the artist and the title",
+    artistModeHint: "One artist's songs, say the title only",
     recordingStatus: "Listening...",
     speakingStatus: "The game is speaking...",
     transcribingStatus: "Processing your answer...",
@@ -49,6 +61,7 @@ const textByLanguage = {
 };
 
 export function GameSetup({
+  artist,
   decade,
   genre,
   errorMessage,
@@ -83,7 +96,8 @@ export function GameSetup({
     isSetupActive ||
     players !== null ||
     decade !== null ||
-    genre !== null;
+    genre !== null ||
+    artist !== null;
   const isInitialScreen = !hasSetupStarted && errorMessage === null;
 
   return (
@@ -120,6 +134,43 @@ export function GameSetup({
           </div>
         )}
 
+        {isInitialScreen && !isSpeaking && !isListening && (
+          <div className="w-full max-w-[480px]">
+            <div
+              aria-label={text.modeLabel}
+              className="grid grid-cols-2 gap-2 rounded-2xl border border-neutral-800 bg-neutral-950/75 p-1.5"
+              role="radiogroup"
+            >
+              {(["classic", "artist"] as const).map((mode) => {
+                const isSelected = settings.gameMode === mode;
+
+                return (
+                  <button
+                    aria-checked={isSelected}
+                    className={`cursor-pointer rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors disabled:cursor-not-allowed ${
+                      isSelected
+                        ? "bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white shadow-[0_0_18px_rgba(217,70,239,0.3)]"
+                        : "text-neutral-300 hover:text-white"
+                    }`}
+                    disabled={isBusy}
+                    key={mode}
+                    onClick={() => onSettingsChange({ ...settings, gameMode: mode })}
+                    role="radio"
+                    type="button"
+                  >
+                    {mode === "classic" ? text.classicMode : text.artistMode}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-neutral-500">
+              {settings.gameMode === "artist"
+                ? text.artistModeHint
+                : text.classicModeHint}
+            </p>
+          </div>
+        )}
+
         {isSpeaking ? (
           <SpeakingVisualizer
             isPaused={isPaused}
@@ -134,7 +185,9 @@ export function GameSetup({
           <ManualSetupForm
             disabled={isBusy}
             initialPlayers={initialManualPlayers}
+            key={settings.gameMode}
             language={language}
+            mode={settings.gameMode}
             onSubmit={onManualStart}
           />
         ) : isInitialScreen ? (
@@ -156,7 +209,10 @@ export function GameSetup({
           </div>
         )}
 
-        {(players !== null || decade !== null || genre !== null) && (
+        {(players !== null ||
+          decade !== null ||
+          genre !== null ||
+          artist !== null) && (
           <div className="w-full max-w-[480px] rounded-panel border border-neutral-800/90 bg-neutral-950/70 p-5 text-left shadow-2xl backdrop-blur">
             <div className="mb-4 flex items-center justify-between border-b border-neutral-800 pb-3">
               <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-neutral-400">
@@ -187,6 +243,12 @@ export function GameSetup({
                   label={`${text.genreLabel}: ${genre}`}
                 />
               )}
+              {artist !== null && (
+                <SetupChip
+                  color="fuchsia"
+                  label={`${text.artistLabel}: ${artist}`}
+                />
+              )}
             </div>
           </div>
         )}
@@ -206,7 +268,7 @@ type SetupChipColor = "amber" | "cyan" | "fuchsia";
 
 type SetupChipProps = {
   color: SetupChipColor;
-  icon: ReactNode;
+  icon?: ReactNode;
   label: string;
 };
 

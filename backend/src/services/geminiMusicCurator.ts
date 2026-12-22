@@ -34,6 +34,7 @@ import {
   GEMINI_SONG_LIST_FALLBACK_MODEL,
   generateTextWithFallback,
 } from "./geminiClient";
+import { AppError } from "../utils/appError";
 import { isYearInMusicPeriod } from "../utils/musicPeriod";
 
 const CURATION_FOCUSES = [
@@ -230,7 +231,7 @@ async function generateSongListWithTrace(
   const rawText = response.text?.trim();
 
   if (!rawText) {
-    throw new Error("No response from Gemini API.");
+    throw new AppError("gemini_error", "No response from Gemini API.");
   }
 
   const jsonText = rawText
@@ -242,7 +243,7 @@ async function generateSongListWithTrace(
   const parsed = JSON.parse(jsonText);
 
   if (!Array.isArray(parsed)) {
-    throw new Error("Gemini response is not a JSON array");
+    throw new AppError("gemini_error", "Gemini response is not a JSON array");
   }
 
   if (parsed.length !== generatedSongCount) {

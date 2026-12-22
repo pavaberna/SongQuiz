@@ -13,7 +13,8 @@ export async function askUntilValid<T extends number | string>({
   transcriptionContext,
   voiceLineKey,
 }: AskUntilValidOptions<T>): Promise<ValidSetupAnswer<T>> {
-  let currentVoiceLineKey = voiceLineKey;
+  let currentVoiceLineKey: AskUntilValidOptions<T>["voiceLineKey"] =
+    voiceLineKey;
 
   while (true) {
     const transcript = await askAndTranscribe({

@@ -6,6 +6,8 @@ export const transcriptionContexts = [
   "player_count",
   "song_answer",
   "replay_decision",
+  "artist",
+  "confirmation",
 ] as const;
 
 export type TranscriptionContext = (typeof transcriptionContexts)[number];

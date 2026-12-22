@@ -1,6 +1,6 @@
-import type { ApiErrorResponse } from "../types/api";
 import type { GenerateSongRequest, GenerateSongResponse } from "../types/song";
 import { API_BASE_URL } from "./apiConfig";
+import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
 
 export async function generateSongs(
@@ -19,13 +19,9 @@ export async function generateSongs(
   });
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Song generation failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Song generation failed with status ${response.status}.`,
     );
   }
 
@@ -36,4 +32,35 @@ export async function generateSongs(
   }
 
   return data;
+}
+
+/**
+ * Artist mode: the artist's real name for a spoken or typed request
+ * ("belga" -> "Bëlga"), or null when no such artist was found.
+ */
+export async function interpretArtist(
+  artist: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const url = new URL("/api/dev/interpret-artist", API_BASE_URL);
+
+  const response = await apiFetch(url, {
+    body: JSON.stringify({ artist }),
+    headers: {
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await readApiError(
+      response,
+      `Artist lookup failed with status ${response.status}.`,
+    );
+  }
+
+  const data = (await response.json()) as { artist: string | null };
+
+  return typeof data.artist === "string" && data.artist ? data.artist : null;
 }

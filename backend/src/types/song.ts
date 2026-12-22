@@ -1,4 +1,5 @@
 import { GameLanguage } from "./language";
+import type { AppErrorCode } from "../utils/appError";
 
 export type HungarianSongMode =
   | "hungarian_only"
@@ -10,7 +11,14 @@ export type SongPopularityTier =
   | "familiar"
   | "discovery";
 
+/** classic: say artist and title. artist: one artist's songs, say the title only. */
+export type GameMode = "classic" | "artist";
+
 export type GenerateSongListParams = {
+  /** Missing in lists saved before game modes existed: classic. */
+  mode?: GameMode;
+  /** Artist mode: the artist's canonical name (artistInterpretationService). */
+  artist?: string;
   players: number;
   decade: string;
   genre: string;
@@ -37,7 +45,7 @@ export type StoredSong = GeneratedSong & {
   youtubeLookupFailed?: boolean;
 };
 
-export type SongListRefillSource = "knowledge" | "web_search";
+export type SongListRefillSource = "knowledge" | "web_search" | "artist_catalog";
 
 export type GenerateSongListOptions = {
   /** Songs needed instead of players * songsPerPlayer, e.g. for a refill. */
@@ -54,6 +62,8 @@ export type CurrentSongListFile = {
   songs: StoredSong[];
   /** Refill rounds already done for this list, by source. */
   refills?: Partial<Record<SongListRefillSource, number>>;
+  /** Why the last Gemini refill failed, if it did (shown when the game cannot start). */
+  geminiErrorCode?: AppErrorCode;
 };
 
 export type PlayedSongHistoryEntry = {

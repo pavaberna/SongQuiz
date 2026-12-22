@@ -1,5 +1,5 @@
 import { transcribeAudio } from "../../api/speechApi";
-import { playVoiceLine } from "../../api/voiceApi";
+import { playVoiceInstruction, playVoiceLine } from "../../api/voiceApi";
 import { recordAudio } from "../../audio/recordAudio";
 import {
   INITIAL_SPEECH_TIMEOUT_MS,
@@ -16,7 +16,12 @@ export async function askAndTranscribe({
   voiceLineKey,
 }: AskAndTranscribeOptions): Promise<string | null> {
   onStatusChange("speaking");
-  await playVoiceLine(language, voiceLineKey, signal);
+
+  if (typeof voiceLineKey === "string") {
+    await playVoiceLine(language, voiceLineKey, signal);
+  } else {
+    await playVoiceInstruction(language, voiceLineKey, signal);
+  }
 
   onStatusChange("recording");
   const recording = await recordAudio({

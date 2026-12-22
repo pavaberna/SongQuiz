@@ -1,3 +1,4 @@
+import { classifyGeminiError } from "../utils/appError";
 import type { SongListRefillSource, StoredSong } from "../types/song";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
 import { generateSongList } from "./geminiMusicCurator";
@@ -57,6 +58,7 @@ export async function refillCurrentSongList(
           viewCount: null,
         }));
     } catch (error) {
+      songList.geminiErrorCode = classifyGeminiError(error);
       console.warn(
         `Song list refill (${source}) failed: ${error instanceof Error ? error.message.slice(0, 300) : "unknown error"}`,
       );
