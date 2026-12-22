@@ -7,6 +7,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   hungarianSongMode: "mixed",
   manualSetup: false,
   playAnswerSoundEffects: true,
-  playRules: true,
+  playRules: false,
   songsPerPlayer: 5,
 };
