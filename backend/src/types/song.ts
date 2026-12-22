@@ -25,6 +25,8 @@ export type GeneratedSong = {
   year: number;
   genres: string[];
   popularityTier: SongPopularityTier;
+  /** ISO country code of the main artist; missing in older lists. */
+  originCountry?: string | null;
 };
 
 export type StoredSong = GeneratedSong & {

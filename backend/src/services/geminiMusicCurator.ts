@@ -24,6 +24,12 @@ import {
 import { randomUUID } from "node:crypto";
 import { logGameEvent } from "./gameLogStore";
 import {
+  type GenreInterpretation,
+  getEffectiveHungarianSongMode,
+  interpretGenreRequest,
+  matchesSongOrigin,
+} from "./genreInterpretationService";
+import {
   GEMINI_PRIMARY_MODEL,
   GEMINI_SONG_LIST_FALLBACK_MODEL,
   generateTextWithFallback,
@@ -71,6 +77,9 @@ function getHungarianSongCount(
 }
 
 type GenerationTrace = {
+  genreInterpretation?: GenreInterpretation | null;
+  effectiveHungarianSongMode?: GenerateSongListParams["hungarianSongMode"];
+  rejectedByOrigin: GeneratedSong[];
   targetSongCount: number;
   requestedSongCount: number;
   model?: string;
@@ -92,6 +101,7 @@ export async function generateSongList(
     requestedSongCount: 0,
     generatedSongs: [],
     rejectedByGenre: [],
+    rejectedByOrigin: [],
     duplicateCount: 0,
   };
   let songs: GeneratedSong[] = [];
@@ -118,6 +128,9 @@ export async function generateSongList(
             ? "web_search"
             : "knowledge",
       request: params,
+      genreInterpretation: trace.genreInterpretation ?? null,
+      effectiveHungarianSongMode:
+        trace.effectiveHungarianSongMode ?? params.hungarianSongMode,
       targetSongCount: trace.targetSongCount,
       requestedSongCount: trace.requestedSongCount,
       excludedSongCount: excludedSongs.length,
@@ -125,6 +138,7 @@ export async function generateSongList(
       durationMs: Math.round(performance.now() - startedAt),
       generatedSongs: trace.generatedSongs,
       rejectedByGenre: trace.rejectedByGenre,
+      rejectedByOrigin: trace.rejectedByOrigin,
       duplicateCount: trace.duplicateCount,
       returnedSongCount: songs.length,
       ...(errorMessage ? { error: errorMessage } : {}),
@@ -150,9 +164,26 @@ async function generateSongListWithTrace(
     targetSongCount + SONG_GENERATION_MIN_EXTRA_SONGS,
   );
   trace.requestedSongCount = generatedSongCount;
+
+  // A culture-bound genre (mulatós, K-pop, ...) overrides the song mode.
+  let genreInterpretation: GenreInterpretation | null = null;
+  try {
+    genreInterpretation = await interpretGenreRequest(params.genre);
+  } catch (error) {
+    console.warn(
+      `Genre interpretation failed, using the request as given: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`,
+    );
+  }
+  const effectiveSongMode = getEffectiveHungarianSongMode(
+    params.hungarianSongMode,
+    genreInterpretation,
+  );
+  trace.genreInterpretation = genreInterpretation;
+  trace.effectiveHungarianSongMode = effectiveSongMode;
+
   const hungarianSongCount = getHungarianSongCount(
     generatedSongCount,
-    params.hungarianSongMode,
+    effectiveSongMode,
   );
   const popularityTierCounts = getPopularityTierCounts(generatedSongCount);
   const curationFocus =
@@ -160,6 +191,8 @@ async function generateSongListWithTrace(
 
   const basePrompt = buildSongListPrompt({
     ...params,
+    hungarianSongMode: effectiveSongMode,
+    genreDescription: genreInterpretation?.description,
     curationFocus,
     excludedSongs,
     generatedSongCount,
@@ -234,6 +267,11 @@ async function generateSongListWithTrace(
       year: song.year,
       genres: song.genres,
       popularityTier,
+      originCountry:
+        typeof song.originCountry === "string" &&
+        /^[A-Z]{2}$/.test(song.originCountry.trim().toUpperCase())
+          ? song.originCountry.trim().toUpperCase()
+          : null,
     };
   });
 
@@ -245,10 +283,17 @@ async function generateSongListWithTrace(
   trace.rejectedByGenre = songs.filter(
     (song) => !genreMatchingSongs.includes(song),
   );
-  const matchingSongs = getUniqueSongs(genreMatchingSongs);
+  // Safety net: drop songs whose origin contradicts the effective mode.
+  const originMatchingSongs = genreMatchingSongs.filter((song) =>
+    matchesSongOrigin(song.originCountry, effectiveSongMode),
+  );
+  trace.rejectedByOrigin = genreMatchingSongs.filter(
+    (song) => !originMatchingSongs.includes(song),
+  );
+  const matchingSongs = getUniqueSongs(originMatchingSongs);
 
   const rejectedSongCount = songs.length - genreMatchingSongs.length;
-  const duplicateSongCount = genreMatchingSongs.length - matchingSongs.length;
+  const duplicateSongCount = originMatchingSongs.length - matchingSongs.length;
   trace.duplicateCount = duplicateSongCount;
 
   if (rejectedSongCount > 0) {

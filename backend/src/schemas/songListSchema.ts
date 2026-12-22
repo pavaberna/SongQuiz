@@ -27,8 +27,18 @@ export function buildSongListResponseSchema(songCount: number) {
           type: "string",
           enum: ["mainstream", "familiar", "discovery"],
         },
+        originCountry: {
+          type: "string",
+        },
       },
-      required: ["artist", "title", "year", "genres", "popularityTier"],
+      required: [
+        "artist",
+        "title",
+        "year",
+        "genres",
+        "popularityTier",
+        "originCountry",
+      ],
     },
   };
 }

@@ -239,6 +239,7 @@ function toLoggedSong(song: StoredSong | GameSong): LoggedSong {
     year: song.year,
     genres: song.genres,
     popularityTier: song.popularityTier,
+    originCountry: song.originCountry ?? null,
     youtubeId: song.youtubeId,
     duration: song.duration,
   };

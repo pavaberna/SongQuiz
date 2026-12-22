@@ -1,3 +1,5 @@
+import { mapGenreToMainGenres, mapToMainGenres } from "../config/genres";
+
 const genreSeparators = [",", ";", " es ", " és ", " and ", " + "];
 const anyGenreWords = new Set([
   "akarmi",
@@ -79,14 +81,19 @@ export function matchesEveryRequestedGenre(
   requestedGenres: string[],
 ): boolean {
   const normalizedSongGenres = songGenres.map(normalizeGenre);
+  const songMainGenres = new Set(mapToMainGenres(songGenres, Infinity));
 
   return requestedGenres.every((requestedGenre) => {
     const normalizedRequestedGenre = normalizeGenre(requestedGenre);
+    // "Rap" also matches a "hip-hop" song: compare main genres too.
+    const requestedMainGenres = mapGenreToMainGenres(requestedGenre) ?? [];
 
-    return normalizedSongGenres.some(
-      (songGenre) =>
-        songGenre.includes(normalizedRequestedGenre) ||
-        normalizedRequestedGenre.includes(songGenre),
+    return (
+      normalizedSongGenres.some(
+        (songGenre) =>
+          songGenre.includes(normalizedRequestedGenre) ||
+          normalizedRequestedGenre.includes(songGenre),
+      ) || requestedMainGenres.some((genre) => songMainGenres.has(genre))
     );
   });
 }

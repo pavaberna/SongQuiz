@@ -9,9 +9,16 @@ type BuildSongListPromptParams = GenerateSongListParams & {
   popularityTierCounts: PopularityTierCounts;
   requestedGenres: string[];
   variationId: string;
+  /** How the requested genre is understood (genreInterpretationService). */
+  genreDescription?: string;
 };
 
 function buildGenreRules(params: BuildSongListPromptParams): string {
+  const genreMeaning = params.genreDescription
+    ? `
+- Meaning of the requested genre for Hungarian players (follow this): ${params.genreDescription}
+- Never add the requested genre to a song that does not genuinely belong to it, and never replace it with a loosely related style (e.g. international party hits are not Hungarian mulatós).`
+    : "";
   const requestedGenres = params.requestedGenres.join(", ");
 
   if (params.requestedGenres.length === 0) {
@@ -29,7 +36,7 @@ Genre variety rules:
 Genre rules:
 - Every song must genuinely belong to the requested genre: ${requestedGenres}.
 - A related subgenre is allowed only when the song still clearly belongs to ${requestedGenres}.
-- Include "${requestedGenres}" in every song's genres array.`;
+- Include "${requestedGenres}" in every song's genres array.${genreMeaning}`;
   }
 
   return `
@@ -37,7 +44,7 @@ Genre intersection rules (critical):
 - The requested genres are: ${requestedGenres}.
 - Treat these genres as an AND condition, never as alternatives.
 - Every song must genuinely combine every requested genre.
-- Reject songs that match only one or some of the requested genres.
+- Reject songs that match only one or some of the requested genres.${genreMeaning}
 - Do not substitute a requested genre with a merely related genre.
 - Every song's genres array must explicitly contain all requested genres. Additional accurate genres are allowed.`;
 }
@@ -126,8 +133,11 @@ Each item must have exactly this shape:
   "title": "Song title",
   "year": 1999,
   "genres": ["genre1", "genre2"],
-  "popularityTier": "mainstream"
+  "popularityTier": "mainstream",
+  "originCountry": "HU"
 }
+
+"originCountry" is the ISO 3166-1 alpha-2 code of the main (first credited) artist's home country, e.g. "HU", "US", "GB", "KR".
 
 Selection and cultural relevance rules (critical for Hungarian players):
 ${buildMusicPeriodRules(params)}

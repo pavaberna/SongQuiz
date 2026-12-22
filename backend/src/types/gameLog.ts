@@ -1,6 +1,7 @@
 import type { JudgeSongAnswerResult } from "./answer";
 import type { PrepareGameStage } from "./game";
 import type { GenerateSongListParams, SongPopularityTier } from "./song";
+import type { GenreInterpretation } from "../services/genreInterpretationService";
 
 // Entries posted by the frontend (validated in gameLogService).
 
@@ -43,6 +44,7 @@ export type LoggedSong = {
   year?: number;
   genres?: string[];
   popularityTier?: SongPopularityTier;
+  originCountry?: string | null;
   youtubeId?: string | null;
   duration?: number | null;
 };
@@ -53,6 +55,9 @@ export type SongGenerationLogEntry = {
   /** initial list, or a refill from Gemini's knowledge or with web search. */
   source: "initial" | "knowledge" | "web_search";
   request: GenerateSongListParams;
+  /** How the requested genre was understood, and the song mode used. */
+  genreInterpretation: GenreInterpretation | null;
+  effectiveHungarianSongMode: GenerateSongListParams["hungarianSongMode"];
   targetSongCount: number;
   requestedSongCount: number;
   excludedSongCount: number;
@@ -61,6 +66,8 @@ export type SongGenerationLogEntry = {
   /** Everything Gemini returned, before filtering. */
   generatedSongs: LoggedSong[];
   rejectedByGenre: LoggedSong[];
+  /** Songs whose origin contradicted the effective song mode. */
+  rejectedByOrigin: LoggedSong[];
   duplicateCount: number;
   /** Songs kept after the genre, duplicate and history filters. */
   returnedSongCount: number;

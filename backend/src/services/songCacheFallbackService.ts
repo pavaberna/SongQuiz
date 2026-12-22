@@ -16,6 +16,11 @@ import {
 import { readCurrentSongList, saveCurrentSongListFile } from "./songListStore";
 import { findCachedTracksByYearRange } from "./trackRepository";
 import { isYoutubeVideoEmbeddable } from "./youtubeService";
+import {
+  getEffectiveHungarianSongMode,
+  interpretGenreRequest,
+  matchesSongOrigin,
+} from "./genreInterpretationService";
 
 export type CacheFallbackResult = {
   added: number;
@@ -49,13 +54,18 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
     yearRange.maximumYear,
   );
   const requestedGenres = getRequestedGenres(songList.request.genre);
+  const songMode = getEffectiveHungarianSongMode(
+    songList.request.hungarianSongMode,
+    await interpretGenreRequest(songList.request.genre).catch(() => null),
+  );
   const songHistory = await readSongHistory();
   const matchingCachedSongs = getUniqueSongs(
     cachedTracks
       .filter(
         (track) =>
           !songList.songs.some((song) => songsHaveSameIdentity(song, track)) &&
-          matchesEveryRequestedGenre(track.genres, requestedGenres),
+          matchesEveryRequestedGenre(track.genres, requestedGenres) &&
+          matchesSongOrigin(track.originCountry, songMode),
       )
       .map(trackToStoredSong)
       .filter(hasPlayableYoutubeData),
@@ -141,6 +151,7 @@ function trackToStoredSong(track: Track): StoredSong {
     artist: track.artist,
     duration: track.duration,
     genres: track.genres,
+    originCountry: track.originCountry,
     popularityTier: "familiar",
     title: track.title,
     viewCount: track.viewCount === null ? null : Number(track.viewCount),

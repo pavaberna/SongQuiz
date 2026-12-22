@@ -1,3 +1,4 @@
+import { mapToMainGenres } from "../config/genres";
 import type { Track } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import type { StoredSong } from "../types/song";
@@ -54,6 +55,10 @@ export async function saveTrackToCache(song: StoredSong): Promise<Track> {
 
   const viewCount =
     typeof song.viewCount === "number" ? BigInt(song.viewCount) : undefined;
+  // Only main genres go into the database; unknown tags (e.g. misheard voice
+  // input) are dropped here.
+  const genres = mapToMainGenres(song.genres);
+  const originCountry = song.originCountry ?? undefined;
 
   const existingSong = await findCachedTrackBySong(song.artist, song.title);
 
@@ -64,9 +69,10 @@ export async function saveTrackToCache(song: StoredSong): Promise<Track> {
         title: song.title,
         artist: song.artist,
         year: song.year,
-        genres: song.genres,
+        genres,
         duration: song.duration,
         ...(viewCount !== undefined && { viewCount }),
+        ...(originCountry !== undefined && { originCountry }),
       },
     });
   }
@@ -79,18 +85,20 @@ export async function saveTrackToCache(song: StoredSong): Promise<Track> {
       title: song.title,
       artist: song.artist,
       year: song.year,
-      genres: song.genres,
+      genres,
       duration: song.duration,
       ...(viewCount !== undefined && { viewCount }),
+      ...(originCountry !== undefined && { originCountry }),
     },
     create: {
       youtubeId: song.youtubeId,
       title: song.title,
       artist: song.artist,
       year: song.year,
-      genres: song.genres,
+      genres,
       duration: song.duration,
       viewCount: viewCount ?? null,
+      originCountry: originCountry ?? null,
     },
   });
 }

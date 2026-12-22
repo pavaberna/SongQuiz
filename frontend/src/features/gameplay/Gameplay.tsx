@@ -392,12 +392,8 @@ export function Gameplay({
         replayController.signal,
       );
       if (settings.manualSetup) {
-        // Button control: the Yes/No buttons answer the question instead of the microphone.
-        await playVoiceLine(
-          language,
-          "ask_play_again",
-          replayController.signal,
-        );
+        // Button control: the question is not spoken, so nobody answers it by voice.
+        // The Yes/No buttons below the summary carry it in writing.
         return;
       }
 
