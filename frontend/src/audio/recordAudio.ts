@@ -2,6 +2,7 @@ import { SPEECH_LEVEL_THRESHOLD } from "../config/audioRecording";
 import type {
   AudioRecordingResult,
   RecordAudioOptions,
+  RecordingDiagnostics,
 } from "../types/audio";
 import { playSoundEffectSafely } from "../services/soundEffectPlayer";
 
@@ -56,6 +57,20 @@ export async function openMicrophone(): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({ audio: true });
 }
 
+/**
+ * Asks for microphone permission (and closes the microphone right away).
+ * Called from the start button, so the permission prompt never appears in
+ * the middle of a game. Failures are left to the first real recording.
+ */
+export async function requestMicrophonePermission(): Promise<void> {
+  try {
+    const stream = await openMicrophone();
+    stream.getTracks().forEach((track) => track.stop());
+  } catch (error) {
+    console.warn("Microphone permission was not granted in advance.", error);
+  }
+}
+
 export async function recordAudio(
   options: RecordAudioOptions,
 ): Promise<AudioRecordingResult> {
@@ -76,21 +91,52 @@ export async function recordAudio(
     throw new Error("Audio recording was cancelled.");
   }
 
+  const microphoneOpenStartedAt = performance.now();
   const stream =
     providedStream ??
     (await navigator.mediaDevices.getUserMedia({
       audio: true,
     }));
+  const microphoneOpenMs =
+    providedStream === undefined
+      ? Math.round(performance.now() - microphoneOpenStartedAt)
+      : 0;
+  let recorderStartedAt = performance.now();
+  let firstSpeechAt: number | null = null;
+  let maxLevel = 0;
+  const getDiagnostics = (audioBytes: number): RecordingDiagnostics => ({
+    microphoneOpenMs,
+    microphoneOpenedEarly: providedStream !== undefined,
+    recordingMs: Math.round(performance.now() - recorderStartedAt),
+    firstSpeechMs:
+      firstSpeechAt === null ? null : Math.round(firstSpeechAt - recorderStartedAt),
+    maxLevel: Math.round(maxLevel * 1000) / 1000,
+    audioBytes,
+    microphoneLabel: (stream.getAudioTracks()[0]?.label ?? "").slice(0, 80),
+  });
+
+  const chunks: Blob[] = [];
+  // Recording starts before the "microphone on" sound: a player who answers
+  // as soon as the music stops used to lose the first words (2026-12-22:
+  // "Until It's Gone" reached both transcribers as "Dán").
+  const recorder = new MediaRecorder(stream, {
+    mimeType: AUDIO_MIME_TYPE,
+  });
+
+  recorder.addEventListener("dataavailable", (event) => {
+    if (event.data.size > 0) {
+      chunks.push(event.data);
+    }
+  });
 
   try {
+    recorder.start();
+    recorderStartedAt = performance.now();
+
     if (playMicrophoneOnSound) {
       await playSoundEffectSafely("microphone_on", { signal });
     }
 
-    const chunks: Blob[] = [];
-    const recorder = new MediaRecorder(stream, {
-      mimeType: AUDIO_MIME_TYPE,
-    });
     const audioContext = getRecordingAudioContext();
     const source = audioContext.createMediaStreamSource(stream);
     const analyser = audioContext.createAnalyser();
@@ -180,6 +226,7 @@ export async function recordAudio(
         const elapsedTime = currentTime - recordingStartedAt;
         const currentAudioLevel = getCurrentAudioLevel(currentTime - lastCheckAt);
         lastCheckAt = currentTime;
+        maxLevel = Math.max(maxLevel, currentAudioLevel);
 
         if (
           elapsedTime >= speechDetectionDelayMs &&
@@ -187,6 +234,7 @@ export async function recordAudio(
         ) {
           speechDetected = true;
           lastSpeechAt = currentTime;
+          firstSpeechAt ??= currentTime;
         }
 
         const initialSpeechTimeExpired =
@@ -206,12 +254,6 @@ export async function recordAudio(
         }
       }
 
-      recorder.addEventListener("dataavailable", (event) => {
-        if (event.data.size > 0) {
-          chunks.push(event.data);
-        }
-      });
-
       recorder.addEventListener(
         "stop",
         () => {
@@ -223,7 +265,11 @@ export async function recordAudio(
           }
 
           if (!speechDetected) {
-            resolve({ audio: null, speechDetected: false });
+            resolve({
+              audio: null,
+              speechDetected: false,
+              diagnostics: getDiagnostics(0),
+            });
             return;
           }
 
@@ -232,9 +278,12 @@ export async function recordAudio(
             return;
           }
 
+          const audio = new Blob(chunks, { type: AUDIO_MIME_TYPE });
+
           resolve({
-            audio: new Blob(chunks, { type: AUDIO_MIME_TYPE }),
+            audio,
             speechDetected: true,
+            diagnostics: getDiagnostics(audio.size),
           });
         },
         { once: true },
@@ -249,7 +298,6 @@ export async function recordAudio(
         { once: true },
       );
 
-      recorder.start();
       // A timer, not requestAnimationFrame: animation frames stop entirely in
       // a background tab, timers only slow down to about one a second.
       monitorIntervalId = window.setInterval(
@@ -267,6 +315,11 @@ export async function recordAudio(
       }
     });
   } finally {
+    // Cancelled during the "microphone on" sound: the recorder is still on.
+    if (recorder.state !== "inactive") {
+      recorder.stop();
+    }
+
     if (providedStream === undefined) {
       stream.getTracks().forEach((track) => track.stop());
     }

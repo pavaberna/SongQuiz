@@ -5,6 +5,7 @@ import { SongPlayer } from "./SongPlayer";
 import type { SubmitAudioAnswerResponse } from "../../types/answer";
 import type { GameplayPhase, GameplayProps } from "../../types/gameplay";
 import { recordAndSubmitAnswer } from "./recordAndSubmitAnswer";
+import { openMicrophone } from "../../audio/recordAudio";
 import {
   pauseVoicePlayback,
   playVoiceInstruction,
@@ -120,6 +121,11 @@ export function Gameplay({
   const answerResponseRef = useRef<SubmitAudioAnswerResponse | null>(null);
   const answeringPlaybackIdRef = useRef<string | null>(null);
   const replayAbortControllerRef = useRef<AbortController | null>(null);
+  /** Microphone opened shortly before the clip ends, for this playback. */
+  const earlyMicrophoneRef = useRef<{
+    playbackId: string;
+    stream: Promise<MediaStream | null>;
+  } | null>(null);
 
   const youtubeId = currentRound.currentSong.youtubeId;
   const playbackId = [
@@ -179,6 +185,69 @@ export function Gameplay({
       window.removeEventListener("pagehide", handleInterruption);
     };
   }, [isPaused, pauseGameplay, phase, text.interrupted]);
+
+  // A paused game, a new round or leaving the game closes the early microphone.
+  useEffect(() => {
+    if (isPaused) {
+      closeEarlyMicrophone();
+    }
+  }, [isPaused]);
+
+  useEffect(() => {
+    return () => closeEarlyMicrophone();
+  }, [playbackId]);
+
+  function closeEarlyMicrophone(): void {
+    const earlyMicrophone = earlyMicrophoneRef.current;
+    earlyMicrophoneRef.current = null;
+
+    void earlyMicrophone?.stream.then((stream) =>
+      stream?.getTracks().forEach((track) => track.stop()),
+    );
+  }
+
+  function handleClipNearEnd(nearEndPlaybackId: string): void {
+    if (
+      nearEndPlaybackId !== activePlaybackIdRef.current ||
+      earlyMicrophoneRef.current?.playbackId === nearEndPlaybackId ||
+      phase !== "playing" ||
+      isPaused
+    ) {
+      return;
+    }
+
+    closeEarlyMicrophone();
+    earlyMicrophoneRef.current = {
+      playbackId: nearEndPlaybackId,
+      stream: openMicrophone().catch((error: unknown) => {
+        console.warn("The microphone could not be opened early.", error);
+        return null;
+      }),
+    };
+  }
+
+  /** The early microphone of this playback, if any (the caller closes it). */
+  async function takeEarlyMicrophone(
+    completedPlaybackId: string,
+  ): Promise<MediaStream | undefined> {
+    const earlyMicrophone = earlyMicrophoneRef.current;
+
+    if (earlyMicrophone?.playbackId !== completedPlaybackId) {
+      closeEarlyMicrophone();
+      return undefined;
+    }
+
+    earlyMicrophoneRef.current = null;
+    const stream = await earlyMicrophone.stream;
+
+    // A track can end meanwhile (e.g. the system took the microphone).
+    if (stream?.getAudioTracks().some((track) => track.readyState === "live")) {
+      return stream;
+    }
+
+    stream?.getTracks().forEach((track) => track.stop());
+    return undefined;
+  }
 
   function createAnswerSignal(): AbortSignal {
     answerAbortControllerRef.current?.abort();
@@ -325,9 +394,16 @@ export function Gameplay({
     setGameplayError(null);
     setPhase("answering");
 
+    const earlyStream = await takeEarlyMicrophone(completedPlaybackId);
+
     try {
       const answerSignal = createAnswerSignal();
-      const response = await recordAndSubmitAnswer(answerSignal);
+      const response = await recordAndSubmitAnswer(
+        answerSignal,
+        earlyStream,
+      ).finally(() => {
+        earlyStream?.getTracks().forEach((track) => track.stop());
+      });
 
       answerResponseRef.current = response;
       setAnswerResponse(response);
@@ -506,6 +582,7 @@ export function Gameplay({
                 isCovered={phase !== "result"}
                 isPaused={isPaused || phase !== "playing"}
                 onComplete={handleClipComplete}
+                onNearEnd={handleClipNearEnd}
                 onError={(message) => handleGameplayFailure(new Error(message))}
                 playbackId={playbackId}
                 startOffset={currentRound.startOffset}

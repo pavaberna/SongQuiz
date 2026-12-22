@@ -34,7 +34,10 @@ import { DEFAULT_GAME_SETTINGS } from "./config/gameSettings";
 import type { GameSettings } from "./types/settings";
 import type { ApiErrorCode } from "./types/api";
 import { ApiError } from "./api/apiError";
-import { unlockAudioRecording } from "./audio/recordAudio";
+import {
+  requestMicrophonePermission,
+  unlockAudioRecording,
+} from "./audio/recordAudio";
 import { saveGameError } from "./services/gameLogStore";
 import {
   pauseSoundEffects,
@@ -544,6 +547,9 @@ function App() {
   }
 
   async function handleManualStart(values: ManualSetupValues) {
+    // Button control: ask for the microphone now, on the button press, so no
+    // permission prompt appears in the middle of the game.
+    void requestMicrophonePermission();
     await runNewGameSetup(async (signal) => {
       setPlayers(values.players);
       await setupGame(values.players, false, signal, {

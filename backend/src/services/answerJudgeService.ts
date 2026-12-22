@@ -126,6 +126,7 @@ export async function judgeSongAnswerFromAudio(
       playerAnswer: heardText,
       correctArtist: params.correctArtist,
       correctTitle: params.correctTitle,
+      titleOnly: params.titleOnly,
     }));
   const durationMs = Math.round(performance.now() - startedAt);
 

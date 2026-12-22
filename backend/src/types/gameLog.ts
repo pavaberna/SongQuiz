@@ -134,6 +134,23 @@ export type RoundStartLogEntry = {
   clipDurationSeconds: number;
 };
 
+/** Facts about the answer recording, sent by the browser. */
+export type AnswerRecordingInfo = {
+  /** Time getUserMedia took; 0 when the microphone was opened before the clip ended. */
+  microphoneOpenMs: number;
+  microphoneOpenedEarly: boolean;
+  recordingMs: number;
+  /** First sound above the speech threshold, from the recorder start. */
+  firstSpeechMs: number | null;
+  /** Loudest level (speech threshold 0.02). */
+  maxLevel: number;
+  audioBytes: number;
+  /** The browser's microphone name, e.g. a Bluetooth headset. */
+  microphoneLabel: string;
+  /** e.g. "touch Android Chrome". */
+  device: string;
+};
+
 export type AnswerLogEntry = {
   createdAt: string;
   kind: "answer";
@@ -155,6 +172,7 @@ export type AnswerLogEntry = {
   judgeResult: JudgeSongAnswerResult;
   pointsAwarded: number;
   playerScoreAfter?: number;
+  recording?: AnswerRecordingInfo;
 };
 
 export type GameEndLogEntry = {

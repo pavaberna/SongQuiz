@@ -4,6 +4,8 @@ export type JudgeSongAnswerParams = {
   playerAnswer: string;
   correctArtist: string;
   correctTitle: string;
+  /** Artist mode: only the title counts. */
+  titleOnly?: boolean;
 };
 
 export type JudgeSongAnswerFromAudioParams = {

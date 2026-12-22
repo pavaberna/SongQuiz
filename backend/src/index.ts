@@ -103,6 +103,7 @@ import {
 } from "./config/soundEffects";
 import { readSoundEffect } from "./services/soundEffectService";
 import { sendServerError } from "./utils/appError";
+import { parseRecordingInfo } from "./utils/recordingInfo";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -669,7 +670,12 @@ app.post("/api/dev/submit-answer", async (req, res) => {
       return;
     }
 
-    const result = await submitAnswer(answer);
+    const result = await submitAnswer(
+      answer,
+      undefined,
+      undefined,
+      parseRecordingInfo(req.body.recording),
+    );
 
     const voice = createAnswerVoiceInstruction(result);
 
@@ -798,6 +804,7 @@ app.post(
           durationMs: Math.round(transcriptionMs),
           model: SPEECH_TO_TEXT_MODEL,
         },
+        parseRecordingInfo(req.body?.recording),
       );
       const answerMs = performance.now() - answerStartedAt;
 

@@ -1,16 +1,22 @@
 import type { SubmitAudioAnswerResponse } from "../types/answer";
 import type { ApiErrorResponse } from "../types/api";
 import { API_BASE_URL } from "./apiConfig";
+import type { AnswerRecordingInfo } from "../types/audio";
 import { apiFetch } from "./apiFetch";
 
 export async function submitAudioAnswer(
   audio: Blob,
   signal?: AbortSignal,
+  recording?: AnswerRecordingInfo,
 ): Promise<SubmitAudioAnswerResponse> {
   const startedAt = performance.now();
   const formData = new FormData();
 
   formData.append("audio", audio, "answer.webm");
+
+  if (recording) {
+    formData.append("recording", JSON.stringify(recording));
+  }
 
   const url = new URL("/api/dev/submit-audio-answer", API_BASE_URL);
 
@@ -50,10 +56,11 @@ export async function submitAudioAnswer(
 
 export async function submitSkippedAnswer(
   signal?: AbortSignal,
+  recording?: AnswerRecordingInfo,
 ): Promise<SubmitAudioAnswerResponse> {
   const url = new URL("/api/dev/submit-answer", API_BASE_URL);
   const response = await apiFetch(url, {
-    body: JSON.stringify({ answer: "pass" }),
+    body: JSON.stringify({ answer: "pass", ...(recording ? { recording } : {}) }),
     headers: {
       "Content-Type": "application/json",
     },

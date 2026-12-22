@@ -4,6 +4,8 @@ export type SongPlayerProps = {
   isCovered: boolean;
   manualPlayText: string;
   onComplete: (playbackId: string) => void;
+  /** Called once when the clip is this close to its end (see SongPlayer). */
+  onNearEnd?: (playbackId: string) => void;
   onError: (message: string) => void;
   playbackId: string;
   startOffset: number;

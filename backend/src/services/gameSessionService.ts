@@ -1,3 +1,4 @@
+import type { AnswerRecordingInfo } from "../types/gameLog";
 import { AppError, type AppErrorCode } from "../utils/appError";
 import type {
   GamePlayer,
@@ -460,6 +461,7 @@ export async function submitAnswer(
   answer: string,
   audio?: AnswerAudio,
   transcription?: AnswerTranscription,
+  recording?: AnswerRecordingInfo,
 ): Promise<SubmitAnswerResult> {
   const session = await readCurrentGameSession();
 
@@ -519,6 +521,7 @@ export async function submitAnswer(
         playerAnswer: answer,
         correctArtist: currentRound.currentSong.artist,
         correctTitle: currentRound.currentSong.title,
+        titleOnly: isArtistMode,
       }));
 
     if (isArtistMode) {
@@ -611,6 +614,7 @@ export async function submitAnswer(
     judgeResult,
     pointsAwarded: points,
     playerScoreAfter: player.score,
+    ...(recording ? { recording } : {}),
   });
 
   if (allSongsPlayed) {

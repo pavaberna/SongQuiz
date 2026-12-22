@@ -2,6 +2,8 @@ type BuildAnswerJudgePromptParams = {
   playerAnswer: string;
   correctArtist: string;
   correctTitle: string;
+  /** Artist mode: the player only says the title. */
+  titleOnly?: boolean;
 };
 
 export function buildAnswerJudgePrompt(
@@ -16,7 +18,13 @@ INPUT DATA:
 - Correct Artist: "${params.correctArtist}"
 - Correct Title: "${params.correctTitle}"
 - Player's Answer: "${params.playerAnswer}"
-
+${
+  params.titleOnly
+    ? `
+ARTIST MODE: The artist is already known to the player, who only has to say the song title. Judge the title only. Ignore the artist completely: set "artistCorrect" and "fullArtistMatch" to false, and do not mention the artist in the reason.
+`
+    : ""
+}
 EVALUATION RULES:
 1. The player's answer may contain minor transcription errors, phonetic mishearings, accent artifacts, or background music interference.
 2. The transcription language may be wrong. Whisper may write an English title as Hungarian-looking phonetic text, or a Hungarian artist as English-looking words. Compare how the player's answer SOUNDS when spoken, not what the transcribed words mean.

@@ -6,6 +6,12 @@ import { PlayingCoverAnimation } from "./PlayingCoverAnimation";
 
 const AUTOPLAY_CHECK_DELAY_MS = 2000;
 const COMPLETION_TOLERANCE_MS = 2000;
+/**
+ * The microphone opens this long before the clip ends, so a Bluetooth
+ * headset or car has switched to its microphone mode when the answer starts.
+ */
+export const NEAR_END_LEAD_SECONDS = 2;
+const NEAR_END_CHECK_INTERVAL_MS = 250;
 
 export function SongPlayer({
   clipDuration,
@@ -13,6 +19,7 @@ export function SongPlayer({
   isPaused,
   onComplete,
   onError,
+  onNearEnd,
   startOffset,
   youtubeId,
   manualPlayText,
@@ -28,6 +35,45 @@ export function SongPlayer({
     null,
   );
   const [manualPlayRequired, setManualPlayRequired] = useState(false);
+  const nearEndPlaybackKeyRef = useRef<string | null>(null);
+  const onNearEndRef = useRef(onNearEnd);
+
+  useEffect(() => {
+    onNearEndRef.current = onNearEnd;
+  }, [onNearEnd]);
+
+  // Watches the real playback position (pauses and buffering included).
+  useEffect(() => {
+    if (isPaused) {
+      // Gameplay closes the early microphone on pause: open it again later.
+      nearEndPlaybackKeyRef.current = null;
+      return;
+    }
+
+    if (activePlaybackKey !== playbackId) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      const player = playerRef.current;
+
+      if (player === null || nearEndPlaybackKeyRef.current === playbackId) {
+        return;
+      }
+
+      const position = Number(player.getCurrentTime());
+
+      if (
+        Number.isFinite(position) &&
+        position >= startOffset + clipDuration - NEAR_END_LEAD_SECONDS
+      ) {
+        nearEndPlaybackKeyRef.current = playbackId;
+        onNearEndRef.current?.(playbackId);
+      }
+    }, NEAR_END_CHECK_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [activePlaybackKey, clipDuration, isPaused, playbackId, startOffset]);
 
   useEffect(() => {
     isPausedRef.current = isPaused;
