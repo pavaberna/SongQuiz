@@ -9,7 +9,11 @@ import type { YoutubeLookupLogResult } from "../types/gameLog";
 import { findCachedTrackBySong, saveTrackToCache } from "./trackRepository";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
 import { SONGS_PER_PLAYER } from "../config/songRules";
-import { getUniqueSongs } from "./songHistoryStore";
+import {
+  getUniqueSongs,
+  readSongHistory,
+  songsHaveSameIdentity,
+} from "./songHistoryStore";
 
 export type EnrichOneSongResult = {
   updated: boolean;
@@ -138,6 +142,7 @@ export async function enrichSongsWithYoutubeData(
 ): Promise<EnrichSongsResult> {
   const startedAt = performance.now();
   const songlist = await readCurrentSongList();
+  const songHistory = await readSongHistory();
 
   let enriched = 0;
   let cacheHits = 0;
@@ -185,6 +190,22 @@ export async function enrichSongsWithYoutubeData(
     );
 
     for (const attempt of attempts) {
+      // The video can reveal a recently played song under another spelling.
+      if (
+        attempt.success &&
+        songHistory.some((historySong) =>
+          songsHaveSameIdentity(historySong, attempt.song),
+        )
+      ) {
+        results.push({
+          ...attempt.original,
+          result: "recently_played",
+          youtubeId: attempt.song.youtubeId,
+        });
+        songlist.songs.splice(songlist.songs.indexOf(attempt.song), 1);
+        continue;
+      }
+
       if (attempt.success) {
         enriched++;
         results.push({

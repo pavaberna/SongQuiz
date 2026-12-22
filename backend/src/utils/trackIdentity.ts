@@ -67,7 +67,7 @@ export function getMainArtist(artist: string): string {
 }
 
 /** Core title: drops bracketed parts, "feat." credits and text after " - ". */
-function getCoreTitle(title: string): string {
+export function getCoreTitle(title: string): string {
   const withoutBrackets = title
     .replace(/\([^)]*\)/g, " ")
     .replace(/\[[^\]]*\]/g, " ")

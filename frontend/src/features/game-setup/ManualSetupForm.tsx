@@ -49,6 +49,9 @@ const textByLanguage = {
     decadeInvalid: "Adj meg érvényes évtizedet, pl. 90, 2000 vagy 1995.",
     decadeLabel: "Évtized",
     genreLabel: "Műfaj",
+    genreHint:
+      "Legfeljebb 3 műfaj jelölhető ki: ilyenkor minden dal mindegyikbe beletartozik.",
+    genreTooMany: "Legfeljebb 3 műfajt adj meg.",
     genrePlaceholder: "Írd be a műfajt, vagy válassz alul",
     playersLabel: "Játékosok száma",
     start: "Indítás",
@@ -60,6 +63,9 @@ const textByLanguage = {
     decadeInvalid: "Enter a valid decade, e.g. 90, 2000 or 1995.",
     decadeLabel: "Decade",
     genreLabel: "Genre",
+    genreHint:
+      "You can pick up to 3 genres: every song then belongs to all of them.",
+    genreTooMany: "Enter at most 3 genres.",
     genrePlaceholder: "Type a genre or pick one below",
     playersLabel: "Players",
     start: "Start",
@@ -84,6 +90,43 @@ function chipClassName(isSelected: boolean): string {
   }`;
 }
 
+const GENRE_SEPARATOR = ", ";
+/** More genres at once leave too few songs, since every song must match all of them. */
+const MAX_GENRES = 3;
+
+function splitGenres(value: string): string[] {
+  return value
+    .split(",")
+    .map((genre) => genre.trim())
+    .filter(Boolean);
+}
+
+function hasGenre(value: string, genre: string): boolean {
+  return splitGenres(value).some(
+    (selectedGenre) => selectedGenre.toLowerCase() === genre.toLowerCase(),
+  );
+}
+
+/** Adds or removes one genre; "any genre" never mixes with real genres. */
+function toggleGenre(value: string, genre: string, anyGenre: string): string {
+  if (genre === anyGenre) {
+    return hasGenre(value, anyGenre) ? "" : anyGenre;
+  }
+
+  const genres = splitGenres(value).filter(
+    (selectedGenre) => selectedGenre.toLowerCase() !== anyGenre.toLowerCase(),
+  );
+  const nextGenres = hasGenre(value, genre)
+    ? genres.filter(
+        (selectedGenre) => selectedGenre.toLowerCase() !== genre.toLowerCase(),
+      )
+    : genres.length < MAX_GENRES
+      ? [...genres, genre]
+      : genres;
+
+  return nextGenres.join(GENRE_SEPARATOR);
+}
+
 export function ManualSetupForm({
   disabled,
   initialPlayers = null,
@@ -101,7 +144,12 @@ export function ManualSetupForm({
     Number.isInteger(playerCount) &&
     playerCount >= MIN_PLAYERS &&
     playerCount <= MAX_PLAYERS;
-  const canSubmit = isPlayerCountValid && genre.trim() !== "" && !disabled;
+  const genreCount = splitGenres(genre).length;
+  const hasTooManyGenres = genreCount > MAX_GENRES;
+  const canSubmit =
+    isPlayerCountValid && genreCount > 0 && !hasTooManyGenres && !disabled;
+  const genreLimitReached =
+    genreCount >= MAX_GENRES && !hasGenre(genre, text.anyGenre);
 
   function changeDecade(value: string): void {
     setDecade(value);
@@ -125,7 +173,7 @@ export function ManualSetupForm({
 
     onSubmit({
       decade: parsedDecade,
-      genre: genre.trim(),
+      genre: splitGenres(genre).join(GENRE_SEPARATOR),
       players: playerCount,
     });
   }
@@ -214,22 +262,36 @@ export function ManualSetupForm({
         <div className="mt-2 flex flex-wrap gap-2">
           {popularGenres[language].map((popularGenre) => (
             <button
-              className={chipClassName(genre === popularGenre)}
+              aria-pressed={hasGenre(genre, popularGenre)}
+              className={`${chipClassName(hasGenre(genre, popularGenre))} disabled:cursor-not-allowed disabled:opacity-40`}
+              disabled={genreLimitReached && !hasGenre(genre, popularGenre)}
               key={popularGenre}
-              onClick={() => setGenre(popularGenre)}
+              onClick={() =>
+                setGenre(toggleGenre(genre, popularGenre, text.anyGenre))
+              }
               type="button"
             >
               {popularGenre}
             </button>
           ))}
           <button
-            className={chipClassName(genre === text.anyGenre)}
-            onClick={() => setGenre(text.anyGenre)}
+            aria-pressed={hasGenre(genre, text.anyGenre)}
+            className={chipClassName(hasGenre(genre, text.anyGenre))}
+            onClick={() =>
+              setGenre(toggleGenre(genre, text.anyGenre, text.anyGenre))
+            }
             type="button"
           >
             {text.anyGenre}
           </button>
         </div>
+        {hasTooManyGenres ? (
+          <p className="mt-2 text-xs font-semibold text-rose-300">
+            {text.genreTooMany}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-neutral-500">{text.genreHint}</p>
+        )}
       </div>
 
       <button

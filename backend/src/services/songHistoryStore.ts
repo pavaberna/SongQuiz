@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 
 import { getCurrentUserStorageKey } from "../lib/requestContext";
+import { getCoreTitle, getMainArtist } from "../utils/trackIdentity";
 import type {
   GeneratedSong,
   PlayedSongHistoryEntry,
@@ -9,7 +10,6 @@ import type {
 } from "../types/song";
 
 const MAX_SONG_HISTORY_ENTRIES = 100;
-const LETTER_OR_NUMBER_PATTERN = /[\p{L}\p{N}]/u;
 
 export type SongReference = Pick<GeneratedSong, "artist" | "title"> & {
   youtubeId?: string | null;
@@ -123,6 +123,12 @@ export function partitionSongsByHistory<T extends SongReference>(
   };
 }
 
+/**
+ * Same song when the YouTube video is the same, or when the main artist and
+ * the core title match. The loose match catches the spelling variants Gemini
+ * and YouTube give the same song: "The White Stripes" / "White Stripes",
+ * featured artists, "(Remastered)", accents and punctuation.
+ */
 export function songsHaveSameIdentity(
   firstSong: SongReference,
   secondSong: SongReference,
@@ -135,34 +141,9 @@ export function songsHaveSameIdentity(
     return true;
   }
 
-  return (
-    normalizeSongIdentityPart(firstSong.artist) ===
-      normalizeSongIdentityPart(secondSong.artist) &&
-    normalizeSongIdentityPart(firstSong.title) ===
-      normalizeSongIdentityPart(secondSong.title)
-  );
+  return getSongIdentityKey(firstSong) === getSongIdentityKey(secondSong);
 }
 
-function normalizeSongIdentityPart(value: string): string {
-  let normalizedValue = "";
-  const removablePunctuation = ["'", "’", "`"];
-
-  for (const character of value.trim().toLowerCase().normalize("NFD")) {
-    const characterCode = character.charCodeAt(0);
-    const isCombiningMark = characterCode >= 0x0300 && characterCode <= 0x036f;
-
-    if (isCombiningMark) {
-      continue;
-    }
-
-    if (removablePunctuation.includes(character)) {
-      continue;
-    }
-
-    normalizedValue += LETTER_OR_NUMBER_PATTERN.test(character)
-      ? character
-      : " ";
-  }
-
-  return normalizedValue.split(" ").filter(Boolean).join(" ");
+function getSongIdentityKey(song: SongReference): string {
+  return `${getMainArtist(song.artist)} | ${getCoreTitle(song.title)}`;
 }

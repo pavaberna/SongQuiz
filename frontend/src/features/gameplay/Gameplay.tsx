@@ -89,6 +89,11 @@ const textByLanguage = {
   },
 };
 
+// Phones and tablets: the primary input is a finger, not a mouse.
+function isTouchDevice(): boolean {
+  return window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+}
+
 export function Gameplay({
   currentRound,
   initiallyPaused = false,
@@ -156,7 +161,10 @@ export function Gameplay({
     }
 
     function handleVisibilityChange(): void {
-      if (document.visibilityState === "hidden") {
+      // Phones and tablets stop YouTube and the microphone in a hidden page
+      // (app switch, call, locked screen), so the game must pause there.
+      // Desktop browsers keep both running, so a tab switch does not pause.
+      if (document.visibilityState === "hidden" && isTouchDevice()) {
         handleInterruption();
       }
     }

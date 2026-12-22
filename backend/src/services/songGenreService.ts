@@ -1,5 +1,6 @@
 import { mapGenreToMainGenres, mapToMainGenres } from "../config/genres";
 
+const MAX_REQUESTED_GENRES = 3;
 const genreSeparators = [",", ";", " es ", " és ", " and ", " + "];
 const anyGenreWords = new Set([
   "akarmi",
@@ -73,7 +74,8 @@ export function getRequestedGenres(genreInput: string): string[] {
     )
     .filter((genre) => genre.length > 0);
 
-  return [...new Set(genres)];
+  // Every song must match all requested genres, so more than 3 leaves too few songs.
+  return [...new Set(genres)].slice(0, MAX_REQUESTED_GENRES);
 }
 
 export function matchesEveryRequestedGenre(

@@ -80,6 +80,7 @@ type GenerationTrace = {
   genreInterpretation?: GenreInterpretation | null;
   effectiveHungarianSongMode?: GenerateSongListParams["hungarianSongMode"];
   rejectedByOrigin: GeneratedSong[];
+  rejectedAsRecent: GeneratedSong[];
   targetSongCount: number;
   requestedSongCount: number;
   model?: string;
@@ -102,6 +103,7 @@ export async function generateSongList(
     generatedSongs: [],
     rejectedByGenre: [],
     rejectedByOrigin: [],
+    rejectedAsRecent: [],
     duplicateCount: 0,
   };
   let songs: GeneratedSong[] = [];
@@ -139,6 +141,7 @@ export async function generateSongList(
       generatedSongs: trace.generatedSongs,
       rejectedByGenre: trace.rejectedByGenre,
       rejectedByOrigin: trace.rejectedByOrigin,
+      rejectedAsRecent: trace.rejectedAsRecent,
       duplicateCount: trace.duplicateCount,
       returnedSongCount: songs.length,
       ...(errorMessage ? { error: errorMessage } : {}),
@@ -306,23 +309,22 @@ async function generateSongListWithTrace(
     console.warn(`Removed ${duplicateSongCount} duplicate Gemini songs.`);
   }
 
+  // Recently played songs are never taken from Gemini: a shortage goes to the
+  // refill steps and the database fallback instead.
   const { freshSongs, recentSongs } = partitionSongsByHistory(
     matchingSongs,
     excludedSongs,
   );
-  const requiredRecentSongCount = Math.max(
-    targetSongCount - freshSongs.length,
-    0,
-  );
-  const allowedRecentSongs = recentSongs.slice(0, requiredRecentSongCount);
 
-  if (allowedRecentSongs.length > 0) {
+  trace.rejectedAsRecent = recentSongs;
+
+  if (recentSongs.length > 0) {
     console.warn(
-      `Gemini did not provide enough fresh songs. Reusing ${allowedRecentSongs.length} of the oldest excluded songs.`,
+      `Rejected ${recentSongs.length} Gemini songs that were played recently or are already in the list.`,
     );
   }
 
-  const filteredSongs = [...freshSongs, ...allowedRecentSongs];
+  const filteredSongs = freshSongs;
 
   if (filteredSongs.length < targetSongCount) {
     console.warn(

@@ -68,6 +68,8 @@ export type SongGenerationLogEntry = {
   rejectedByGenre: LoggedSong[];
   /** Songs whose origin contradicted the effective song mode. */
   rejectedByOrigin: LoggedSong[];
+  /** Songs played recently or already in the song list. */
+  rejectedAsRecent?: LoggedSong[];
   duplicateCount: number;
   /** Songs kept after the genre, duplicate and history filters. */
   returnedSongCount: number;
@@ -77,7 +79,8 @@ export type SongGenerationLogEntry = {
 export type YoutubeLookupLogResult = {
   artist: string;
   title: string;
-  result: "cache" | "youtube" | "failed";
+  /** recently_played: the video belongs to a recently played song, so it was dropped. */
+  result: "cache" | "youtube" | "failed" | "recently_played";
   youtubeId?: string | null;
   /** Artist and title after the YouTube match, when they changed. */
   matchedArtist?: string;
