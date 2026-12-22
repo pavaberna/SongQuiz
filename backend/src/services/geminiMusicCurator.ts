@@ -22,6 +22,7 @@ import {
   type SongReference,
 } from "./songHistoryStore";
 import { randomUUID } from "node:crypto";
+import { logGameEvent } from "./gameLogStore";
 import {
   GEMINI_PRIMARY_MODEL,
   GEMINI_SONG_LIST_FALLBACK_MODEL,
@@ -69,23 +70,86 @@ function getHungarianSongCount(
   );
 }
 
+type GenerationTrace = {
+  targetSongCount: number;
+  requestedSongCount: number;
+  model?: string;
+  generatedSongs: GeneratedSong[];
+  rejectedByGenre: GeneratedSong[];
+  duplicateCount: number;
+};
+
+/** Generates songs with Gemini and writes the input and output to the game log. */
 export async function generateSongList(
   params: GenerateSongListParams,
   excludedSongs: SongReference[] = [],
   options: GenerateSongListOptions = {},
 ): Promise<GeneratedSong[]> {
+  const startedAt = performance.now();
+  const trace: GenerationTrace = {
+    targetSongCount:
+      options.targetSongCount ?? params.players * params.songsPerPlayer,
+    requestedSongCount: 0,
+    generatedSongs: [],
+    rejectedByGenre: [],
+    duplicateCount: 0,
+  };
+  let songs: GeneratedSong[] = [];
+  let errorMessage: string | undefined;
+
+  try {
+    songs = await generateSongListWithTrace(
+      params,
+      excludedSongs,
+      options,
+      trace,
+    );
+    return songs;
+  } catch (error) {
+    errorMessage = error instanceof Error ? error.message : "Unknown error";
+    throw error;
+  } finally {
+    await logGameEvent({
+      kind: "song_generation",
+      source:
+        options.targetSongCount === undefined
+          ? "initial"
+          : options.useWebSearch
+            ? "web_search"
+            : "knowledge",
+      request: params,
+      targetSongCount: trace.targetSongCount,
+      requestedSongCount: trace.requestedSongCount,
+      excludedSongCount: excludedSongs.length,
+      model: trace.model,
+      durationMs: Math.round(performance.now() - startedAt),
+      generatedSongs: trace.generatedSongs,
+      rejectedByGenre: trace.rejectedByGenre,
+      duplicateCount: trace.duplicateCount,
+      returnedSongCount: songs.length,
+      ...(errorMessage ? { error: errorMessage } : {}),
+    });
+  }
+}
+
+async function generateSongListWithTrace(
+  params: GenerateSongListParams,
+  excludedSongs: SongReference[],
+  options: GenerateSongListOptions,
+  trace: GenerationTrace,
+): Promise<GeneratedSong[]> {
   if (!Number.isInteger(params.players) || params.players < 1) {
     throw new Error("Invalid number of players.");
   }
 
-  const targetSongCount =
-    options.targetSongCount ?? params.players * params.songsPerPlayer;
+  const targetSongCount = trace.targetSongCount;
   const requestedGenres = getRequestedGenres(params.genre);
 
   const generatedSongCount = Math.max(
     Math.ceil(targetSongCount * SONG_GENERATION_BUFFER_MULTIPLIER),
     targetSongCount + SONG_GENERATION_MIN_EXTRA_SONGS,
   );
+  trace.requestedSongCount = generatedSongCount;
   const hungarianSongCount = getHungarianSongCount(
     generatedSongCount,
     params.hungarianSongMode,
@@ -122,6 +186,7 @@ export async function generateSongList(
     },
   });
 
+  trace.model = response.model;
   const rawText = response.text?.trim();
 
   if (!rawText) {
@@ -172,13 +237,19 @@ export async function generateSongList(
     };
   });
 
+  trace.generatedSongs = songs;
+
   const genreMatchingSongs = songs.filter((song) =>
     matchesEveryRequestedGenre(song.genres, requestedGenres),
+  );
+  trace.rejectedByGenre = songs.filter(
+    (song) => !genreMatchingSongs.includes(song),
   );
   const matchingSongs = getUniqueSongs(genreMatchingSongs);
 
   const rejectedSongCount = songs.length - genreMatchingSongs.length;
   const duplicateSongCount = genreMatchingSongs.length - matchingSongs.length;
+  trace.duplicateCount = duplicateSongCount;
 
   if (rejectedSongCount > 0) {
     console.warn(

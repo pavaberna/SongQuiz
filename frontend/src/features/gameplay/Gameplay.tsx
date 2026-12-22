@@ -19,7 +19,6 @@ import type { GameCommand } from "../../types/gameCommand";
 import { GameControls } from "./GameControls";
 import {
   saveGameError,
-  saveGameLogEntry,
 } from "../../services/gameLogStore";
 import { startPlayAgain } from "../../api/replayApi";
 import { AppHeader } from "../../components/layout/AppHeader";
@@ -324,24 +323,6 @@ export function Gameplay({
 
       answerResponseRef.current = response;
       setAnswerResponse(response);
-      // Also log perfect matches that only the audio judge found.
-      if (
-        !response.result.judgeResult.perfectMatch ||
-        response.result.judgeResult.source === "gemini_audio"
-      ) {
-        saveGameLogEntry({
-          createdAt: new Date().toISOString(),
-          kind: "answer",
-          roundNumber: currentRound.roundNumber,
-          playerId: response.result.playerId,
-          transcript: response.transcript,
-          correctArtist: response.result.correctAnswer.artist,
-          correctTitle: response.result.correctAnswer.title,
-          pointsAwarded: response.result.pointsAwarded,
-          skipped: response.result.skipped,
-          judgeResult: response.result.judgeResult,
-        });
-      }
       setPhase("result");
 
       await continueAfterAnswer(response, answerSignal);

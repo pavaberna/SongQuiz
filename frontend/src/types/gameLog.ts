@@ -1,25 +1,14 @@
-import type { AnswerJudgeResult } from "./answer";
-
+// Entries the frontend posts. Answers, song preparation and game events are
+// logged by the backend.
 export type GameLogEntry =
   | {
-      accepted: false;
+      accepted: boolean;
       createdAt: string;
       kind: "setup_transcript";
       context: "player_count" | "decade" | "genre";
       transcript: string;
-      parsedValue: null;
-    }
-  | {
-      createdAt: string;
-      kind: "answer";
-      roundNumber: number;
-      playerId: number;
-      transcript: string;
-      correctArtist: string;
-      correctTitle: string;
-      pointsAwarded: number;
-      skipped: boolean;
-      judgeResult: AnswerJudgeResult;
+      /** What the parser read from the transcript; null when rejected. */
+      parsedValue: number | string | null;
     }
   | {
       accepted: false;

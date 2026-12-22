@@ -22,6 +22,10 @@ export function runWithAuthenticatedUser<T>(
   return requestContext.run({ userStorageKey }, operation);
 }
 
+export function hasCurrentUserContext(): boolean {
+  return requestContext.getStore() !== undefined;
+}
+
 export function getCurrentUserStorageKey(): string {
   const context = requestContext.getStore();
 

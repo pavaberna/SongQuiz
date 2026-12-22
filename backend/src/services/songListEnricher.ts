@@ -5,6 +5,7 @@ import {
   isYoutubeVideoEmbeddable,
 } from "./youtubeService";
 import type { CurrentSongListFile } from "../types/song";
+import type { YoutubeLookupLogResult } from "../types/gameLog";
 import { findCachedTrackBySong, saveTrackToCache } from "./trackRepository";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
 import { SONGS_PER_PLAYER } from "../config/songRules";
@@ -31,6 +32,8 @@ export type EnrichSongsResult = {
     title: string;
     error: string;
   }[];
+  /** Per-song outcome, for the game log. */
+  results: YoutubeLookupLogResult[];
 };
 
 export type SongListReadinessResult = {
@@ -45,14 +48,18 @@ type EnrichmentSource = "cache" | "youtube";
 
 const ENRICHMENT_CONCURRENCY = 3;
 
+type SongIdentity = { artist: string; title: string };
+
 type SongEnrichmentAttempt =
   | {
+      original: SongIdentity;
       source: EnrichmentSource;
       song: CurrentSongListFile["songs"][number];
       success: true;
     }
   | {
       error: string;
+      original: SongIdentity;
       quotaExceeded: boolean;
       song: CurrentSongListFile["songs"][number];
       success: false;
@@ -137,6 +144,7 @@ export async function enrichSongsWithYoutubeData(
   let youtubeLookups = 0;
   let youtubeQuotaExceeded = false;
   const failures: EnrichSongsResult["failures"] = [];
+  const results: YoutubeLookupLogResult[] = [];
 
   const songsToEnrich = songlist.songs.filter(
     (song) => !hasPlayableYoutubeData(song) && !song.youtubeLookupFailed,
@@ -155,16 +163,19 @@ export async function enrichSongsWithYoutubeData(
 
     const attempts = await Promise.all(
       batch.map(async (song): Promise<SongEnrichmentAttempt> => {
+        const original = { artist: song.artist, title: song.title };
+
         try {
           const source = await enrichSongWithCacheOrYoutube(song);
 
-          return { song, source, success: true };
+          return { original, song, source, success: true };
         } catch (error) {
           const message =
             error instanceof Error ? error.message : "Unknown error";
 
           return {
             error: message,
+            original,
             quotaExceeded: isYoutubeQuotaExceededError(error),
             song,
             success: false,
@@ -176,6 +187,17 @@ export async function enrichSongsWithYoutubeData(
     for (const attempt of attempts) {
       if (attempt.success) {
         enriched++;
+        results.push({
+          ...attempt.original,
+          result: attempt.source,
+          youtubeId: attempt.song.youtubeId,
+          ...(attempt.song.artist !== attempt.original.artist
+            ? { matchedArtist: attempt.song.artist }
+            : {}),
+          ...(attempt.song.title !== attempt.original.title
+            ? { matchedTitle: attempt.song.title }
+            : {}),
+        });
 
         if (attempt.source === "cache") {
           cacheHits++;
@@ -189,6 +211,11 @@ export async function enrichSongsWithYoutubeData(
       failures.push({
         artist: attempt.song.artist,
         title: attempt.song.title,
+        error: attempt.error,
+      });
+      results.push({
+        ...attempt.original,
+        result: "failed",
         error: attempt.error,
       });
 
@@ -228,6 +255,7 @@ export async function enrichSongsWithYoutubeData(
     youtubeQuotaExceeded,
     remainingSongsWithoutYoutubeData,
     failures,
+    results,
   };
 }
 

@@ -76,8 +76,7 @@ export async function listenForReplayDecision(
         if (signal?.aborted) {
           throw error;
         }
-
-        logFailedReplayDecision(transcript);
+        // The backend already logged this transcript; API errors are logged too.
       }
     }
   } finally {

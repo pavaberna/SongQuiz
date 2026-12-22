@@ -24,6 +24,14 @@ export type JudgeSongAnswerResult = {
   source?: JudgeSource;
   /** The audio judge's explanation, when it ran. */
   audioReason?: string;
+  /** Model that judged ("local" for the exact word match), for the log. */
+  model?: string;
+  durationMs?: number;
+};
+
+export type AnswerTranscription = {
+  durationMs: number;
+  model: string;
 };
 
 export type AnswerAudio = {

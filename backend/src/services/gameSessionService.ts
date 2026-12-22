@@ -19,7 +19,10 @@ import { hasPlayableYoutubeData } from "../utils/songValidation";
 import type {
   CurrentSongListFile,
   PlayedSongHistoryEntry,
+  StoredSong,
 } from "../types/song";
+import type { LoggedSong } from "../types/gameLog";
+import { logGameEvent } from "./gameLogStore";
 import {
   saveCurrentGameSession,
   readCurrentGameSession,
@@ -48,6 +51,7 @@ import {
 } from "./answerJudgeService";
 import type {
   AnswerAudio,
+  AnswerTranscription,
   JudgeSongAnswerResult,
   SubmitAnswerResult,
 } from "../types/answer";
@@ -97,6 +101,14 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
 
   await saveCurrentGameSession(session);
 
+  await logGameEvent({
+    kind: "game_start",
+    gameId: session.id,
+    request: currentSongList.request,
+    players: session.players.length,
+    songs: session.songs.map(toLoggedSong),
+  });
+
   return session;
 }
 
@@ -127,6 +139,9 @@ export async function prepareGameSession(
   }
 
   const songList = await readCurrentSongList();
+  const playableBefore = readiness.playableSongCount;
+  let refillAddedSongs: number | undefined;
+  let databaseAddedSongs: StoredSong[] | undefined;
   const untriedSongCount = songList.songs.filter(
     (song) => !hasPlayableYoutubeData(song) && !song.youtubeLookupFailed,
   ).length;
@@ -144,24 +159,48 @@ export async function prepareGameSession(
     // Without YouTube quota, new Gemini songs could not be looked up either.
     if (enrichment.youtubeQuotaExceeded) {
       stage = "database";
-      await addDatabaseSongs();
+      databaseAddedSongs = await addDatabaseSongs();
     }
   } else if (knowledgeRefills < SONG_REFILL_KNOWLEDGE_ATTEMPTS) {
     stage = "gemini_knowledge";
-    await refillCurrentSongList("knowledge");
+    refillAddedSongs = (await refillCurrentSongList("knowledge")).added;
   } else if (webSearchRefills < SONG_REFILL_WEB_SEARCH_ATTEMPTS) {
     stage = "gemini_web_search";
-    await refillCurrentSongList("web_search");
+    refillAddedSongs = (await refillCurrentSongList("web_search")).added;
   } else {
     stage = "database";
-    await addDatabaseSongs();
+    databaseAddedSongs = await addDatabaseSongs();
   }
 
   const updatedReadiness = await getSongListReadiness();
 
+  const durationMs = Math.round(performance.now() - startedAt);
+  const canContinue = !updatedReadiness.readyToStart && stage !== "database";
+
   console.info(
-    `[timing] prepare game total=${Math.round(performance.now() - startedAt)}ms stage=${stage} playable=${updatedReadiness.playableSongCount}/${updatedReadiness.targetSongCount}`,
+    `[timing] prepare game total=${durationMs}ms stage=${stage} playable=${updatedReadiness.playableSongCount}/${updatedReadiness.targetSongCount}`,
   );
+
+  await logGameEvent({
+    kind: "song_preparation",
+    stage,
+    playableBefore,
+    playableAfter: updatedReadiness.playableSongCount,
+    targetSongCount: updatedReadiness.targetSongCount,
+    ...(enrichment
+      ? {
+          youtubeLookups: enrichment.results,
+          youtubeQuotaExceeded: enrichment.youtubeQuotaExceeded,
+        }
+      : {}),
+    ...(refillAddedSongs !== undefined ? { refillAddedSongs } : {}),
+    ...(databaseAddedSongs
+      ? { databaseAddedSongs: databaseAddedSongs.map(toLoggedSong) }
+      : {}),
+    ready: updatedReadiness.readyToStart,
+    canContinue,
+    durationMs,
+  });
 
   if (updatedReadiness.readyToStart) {
     const session = await createGameSessionFromCurrentSongList();
@@ -178,17 +217,31 @@ export async function prepareGameSession(
     session: null,
     readiness: updatedReadiness,
     stage,
-    canContinue: stage !== "database",
+    canContinue,
     enrichment,
   };
 }
 
-async function addDatabaseSongs(): Promise<void> {
+async function addDatabaseSongs(): Promise<StoredSong[]> {
   const cacheFallback = await addCachedTracksToCurrentSongList();
 
   console.log(
     `Database fallback added ${cacheFallback.added} of ${cacheFallback.missingBeforeFallback} missing songs from ${cacheFallback.matchingCachedTracks} matching cached tracks.`,
   );
+
+  return cacheFallback.addedSongs;
+}
+
+function toLoggedSong(song: StoredSong | GameSong): LoggedSong {
+  return {
+    artist: song.artist,
+    title: song.title,
+    year: song.year,
+    genres: song.genres,
+    popularityTier: song.popularityTier,
+    youtubeId: song.youtubeId,
+    duration: song.duration,
+  };
 }
 
 export async function startNextRound(): Promise<GameSession> {
@@ -219,6 +272,7 @@ export async function startNextRound(): Promise<GameSession> {
     );
 
     await saveCurrentGameSession(session);
+    await logGameEnd(session, "no_songs_left");
     return session;
   }
 
@@ -267,6 +321,16 @@ export async function startNextRound(): Promise<GameSession> {
   );
   await addSongToHistory(currentSong);
   await saveCurrentGameSession(session);
+
+  await logGameEvent({
+    kind: "round_start",
+    gameId: session.id,
+    roundNumber: nextRoundNumber,
+    playerId: currentPlayer.id,
+    song: toLoggedSong(currentSong),
+    startOffsetSeconds: calculatedStartOffset,
+    clipDurationSeconds: CLIP_DURATION_SECONDS,
+  });
 
   return session;
 }
@@ -322,6 +386,7 @@ export async function finishGame(): Promise<GameSession> {
   }
   addGameEvent(session, "game_finished", "Game finished.");
   await saveCurrentGameSession(session);
+  await logGameEnd(session, "finished_by_command");
   return session;
 }
 
@@ -334,6 +399,7 @@ export async function endGame(): Promise<EndGameResult> {
 export async function submitAnswer(
   answer: string,
   audio?: AnswerAudio,
+  transcription?: AnswerTranscription,
 ): Promise<SubmitAnswerResult> {
   const session = await readCurrentGameSession();
 
@@ -371,6 +437,8 @@ export async function submitAnswer(
   }
 
   let judgeResult: JudgeSongAnswerResult;
+  let textJudge: JudgeSongAnswerResult | undefined;
+  let audioJudge: AudioJudgeOutcome | undefined;
 
   if (skipped) {
     judgeResult = {
@@ -386,13 +454,16 @@ export async function submitAnswer(
       correctArtist: currentRound.currentSong.artist,
       correctTitle: currentRound.currentSong.title,
     });
+    textJudge = judgeResult;
 
     if (audio && !judgeResult.perfectMatch) {
-      judgeResult = await addAudioJudgeOpinion(
+      const opinion = await addAudioJudgeOpinion(
         judgeResult,
         audio,
         currentRound.currentSong,
       );
+      judgeResult = opinion.result;
+      audioJudge = opinion.audioJudge;
     }
   }
 
@@ -441,6 +512,33 @@ export async function submitAnswer(
   }
 
   await saveCurrentGameSession(session);
+
+  await logGameEvent({
+    kind: "answer",
+    gameId: session.id,
+    language: session.language,
+    roundNumber: currentRound.roundNumber,
+    playerId: player.id,
+    transcript: answer,
+    ...(transcription
+      ? {
+          transcriptionMs: transcription.durationMs,
+          transcriptionModel: transcription.model,
+        }
+      : {}),
+    correctArtist: currentRound.currentSong.artist,
+    correctTitle: currentRound.currentSong.title,
+    skipped,
+    ...(textJudge ? { textJudge } : {}),
+    ...(audioJudge ? { audioJudge } : {}),
+    judgeResult,
+    pointsAwarded: points,
+    playerScoreAfter: player.score,
+  });
+
+  if (allSongsPlayed) {
+    await logGameEnd(session, "all_songs_played");
+  }
 
   return {
     session,
@@ -540,6 +638,13 @@ export async function handleReplayDecision(
   rawAnswer: string,
 ): Promise<ReplayDecisionResult> {
   const decision = parseReplayDecision(rawAnswer);
+
+  await logGameEvent({
+    kind: "replay_decision",
+    accepted: decision !== null,
+    decision,
+    transcript: rawAnswer,
+  });
 
   const setup = await prepareReplay();
 
@@ -677,11 +782,13 @@ function selectGameSongs(
  * Asks the audio judge only when the transcript-based verdict did not give
  * full points. Any failure keeps the transcript-based verdict.
  */
+type AudioJudgeOutcome = JudgeSongAnswerResult | { error: string };
+
 async function addAudioJudgeOpinion(
   textResult: JudgeSongAnswerResult,
   audio: AnswerAudio,
   song: { artist: string; title: string },
-): Promise<JudgeSongAnswerResult> {
+): Promise<{ result: JudgeSongAnswerResult; audioJudge: AudioJudgeOutcome }> {
   try {
     const audioResult = await judgeSongAnswerFromAudio({
       audio: audio.buffer,
@@ -690,14 +797,36 @@ async function addAudioJudgeOpinion(
       correctTitle: song.title,
     });
 
-    return mergeJudgeResults(textResult, audioResult);
+    return {
+      result: mergeJudgeResults(textResult, audioResult),
+      audioJudge: audioResult,
+    };
   } catch (error) {
+    const message =
+      error instanceof Error ? error.message.slice(0, 300) : "unknown error";
+
     console.warn(
-      `Audio answer judge failed, keeping the transcript verdict: ${error instanceof Error ? error.message.slice(0, 300) : "unknown error"}`,
+      `Audio answer judge failed, keeping the transcript verdict: ${message}`,
     );
 
-    return textResult;
+    return { result: textResult, audioJudge: { error: message } };
   }
+}
+
+async function logGameEnd(
+  session: GameSession,
+  reason: "all_songs_played" | "no_songs_left" | "finished_by_command",
+): Promise<void> {
+  await logGameEvent({
+    kind: "game_end",
+    gameId: session.id,
+    reason,
+    roundsPlayed: session.rounds?.length ?? 0,
+    scores: session.players.map((player) => ({
+      playerId: player.id,
+      score: player.score,
+    })),
+  });
 }
 
 function isPassAnswer(rawAnswer: string): boolean {

@@ -32,7 +32,10 @@ import {
 } from "./services/gameSessionService";
 import { readCurrentGameSession } from "./services/gameSessionStore";
 import multer from "multer";
-import { transcribeAudio } from "./services/speechToTextService";
+import {
+  SPEECH_TO_TEXT_MODEL,
+  transcribeAudio,
+} from "./services/speechToTextService";
 import { VoiceLineKey, voiceLineKeys } from "./services/voice/voiceTypes";
 import { GameLanguage } from "./types/language";
 import {
@@ -755,11 +758,18 @@ app.post(
       const transcriptionMs = performance.now() - transcriptionStartedAt;
 
       const answerStartedAt = performance.now();
-      const result = await submitAnswer(text, {
-        buffer: file.buffer,
-        // Browsers may append codec parameters, e.g. "audio/webm;codecs=opus".
-        mimeType: file.mimetype.split(";")[0].trim(),
-      });
+      const result = await submitAnswer(
+        text,
+        {
+          buffer: file.buffer,
+          // Browsers may append codec parameters, e.g. "audio/webm;codecs=opus".
+          mimeType: file.mimetype.split(";")[0].trim(),
+        },
+        {
+          durationMs: Math.round(transcriptionMs),
+          model: SPEECH_TO_TEXT_MODEL,
+        },
+      );
       const answerMs = performance.now() - answerStartedAt;
 
       const voice = createAnswerVoiceInstruction(result);

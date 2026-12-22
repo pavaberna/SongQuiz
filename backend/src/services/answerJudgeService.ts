@@ -26,10 +26,9 @@ export async function judgeSongAnswer(
   const exactResult = judgeExactAnswer(params);
 
   if (exactResult !== null) {
-    console.info(
-      `[timing] answer judge total=${Math.round(performance.now() - startedAt)}ms source=local`,
-    );
-    return exactResult;
+    const durationMs = Math.round(performance.now() - startedAt);
+    console.info(`[timing] answer judge total=${durationMs}ms source=local`);
+    return { ...exactResult, model: "local", durationMs };
   }
 
   const prompt = buildAnswerJudgePrompt(params);
@@ -48,13 +47,12 @@ export async function judgeSongAnswer(
       },
     },
   });
+  const durationMs = Math.round(performance.now() - startedAt);
   const result = parseJudgeResponse(response.text, "gemini_text");
 
-  console.info(
-    `[timing] answer judge total=${Math.round(performance.now() - startedAt)}ms source=gemini`,
-  );
+  console.info(`[timing] answer judge total=${durationMs}ms source=gemini`);
 
-  return result;
+  return { ...result, model: response.model, durationMs };
 }
 
 /**
@@ -99,13 +97,14 @@ export async function judgeSongAnswerFromAudio(
       },
     },
   });
+  const durationMs = Math.round(performance.now() - startedAt);
   const result = parseJudgeResponse(response.text, "gemini_audio");
 
   console.info(
-    `[timing] audio answer judge total=${Math.round(performance.now() - startedAt)}ms model=${response.model} artist=${result.artistCorrect} title=${result.titleCorrect} perfect=${result.perfectMatch}`,
+    `[timing] audio answer judge total=${durationMs}ms model=${response.model} artist=${result.artistCorrect} title=${result.titleCorrect} perfect=${result.perfectMatch}`,
   );
 
-  return result;
+  return { ...result, model: response.model, durationMs };
 }
 
 /**

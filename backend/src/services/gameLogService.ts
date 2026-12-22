@@ -11,47 +11,29 @@ function hasCommonFields(entry: Record<string, unknown>): boolean {
   );
 }
 
-function isFailedSetupTranscript(
-  entry: Record<string, unknown>,
-): boolean {
+function isSetupTranscript(entry: Record<string, unknown>): boolean {
   return (
     entry.kind === "setup_transcript" &&
-    entry.accepted === false &&
+    typeof entry.accepted === "boolean" &&
     (entry.context === "player_count" ||
       entry.context === "decade" ||
       entry.context === "genre") &&
-    entry.parsedValue === null &&
+    (entry.parsedValue === null ||
+      typeof entry.parsedValue === "number" ||
+      typeof entry.parsedValue === "string") &&
     typeof entry.transcript === "string"
   );
 }
 
-function isNonPerfectAnswer(entry: Record<string, unknown>): boolean {
-  if (!isObject(entry.judgeResult)) {
-    return false;
-  }
+// Answers are logged by the backend (submitAnswer), not posted here.
 
-  return (
-    entry.kind === "answer" &&
-    typeof entry.correctArtist === "string" &&
-    typeof entry.correctTitle === "string" &&
-    typeof entry.playerId === "number" &&
-    typeof entry.pointsAwarded === "number" &&
-    typeof entry.roundNumber === "number" &&
-    typeof entry.skipped === "boolean" &&
-    typeof entry.transcript === "string" &&
-    typeof entry.judgeResult.artistCorrect === "boolean" &&
-    typeof entry.judgeResult.titleCorrect === "boolean" &&
-    (entry.judgeResult.perfectMatch === false ||
-      entry.judgeResult.source === "gemini_audio") &&
-    typeof entry.judgeResult.reason === "string"
-  );
-}
-
-function isFailedReplayDecision(entry: Record<string, unknown>): boolean {
+function isReplayDecision(entry: Record<string, unknown>): boolean {
   return (
     entry.kind === "replay_decision" &&
-    entry.accepted === false &&
-    entry.decision === null &&
+    typeof entry.accepted === "boolean" &&
+    (entry.decision === null ||
+      entry.decision === "replay" ||
+      entry.decision === "end") &&
     typeof entry.transcript === "string"
   );
 }
@@ -76,9 +58,8 @@ export function isGameLogEntry(value: unknown): value is GameLogEntry {
   }
 
   return (
-    isFailedSetupTranscript(value) ||
-    isNonPerfectAnswer(value) ||
-    isFailedReplayDecision(value) ||
+    isSetupTranscript(value) ||
+    isReplayDecision(value) ||
     isFrontendError(value)
   );
 }

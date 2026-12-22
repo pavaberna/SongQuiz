@@ -1,31 +1,23 @@
 import type { JudgeSongAnswerResult } from "./answer";
+import type { PrepareGameStage } from "./game";
+import type { GenerateSongListParams, SongPopularityTier } from "./song";
+
+// Entries posted by the frontend (validated in gameLogService).
 
 export type SetupTranscriptLogEntry = {
-  accepted: false;
+  accepted: boolean;
   context: "player_count" | "decade" | "genre";
   createdAt: string;
   kind: "setup_transcript";
-  parsedValue: null;
-  transcript: string;
-};
-
-export type AnswerLogEntry = {
-  correctArtist: string;
-  correctTitle: string;
-  createdAt: string;
-  judgeResult: JudgeSongAnswerResult;
-  kind: "answer";
-  playerId: number;
-  pointsAwarded: number;
-  roundNumber: number;
-  skipped: boolean;
+  /** What the parser read from the transcript; null when it was rejected. */
+  parsedValue: number | string | null;
   transcript: string;
 };
 
 export type ReplayDecisionLogEntry = {
-  accepted: false;
+  accepted: boolean;
   createdAt: string;
-  decision: null;
+  decision: "replay" | "end" | null;
   kind: "replay_decision";
   transcript: string;
 };
@@ -43,11 +35,134 @@ export type ErrorLogEntry = {
   userAgent?: string;
 };
 
+// Entries written by the backend.
+
+export type LoggedSong = {
+  artist: string;
+  title: string;
+  year?: number;
+  genres?: string[];
+  popularityTier?: SongPopularityTier;
+  youtubeId?: string | null;
+  duration?: number | null;
+};
+
+export type SongGenerationLogEntry = {
+  createdAt: string;
+  kind: "song_generation";
+  /** initial list, or a refill from Gemini's knowledge or with web search. */
+  source: "initial" | "knowledge" | "web_search";
+  request: GenerateSongListParams;
+  targetSongCount: number;
+  requestedSongCount: number;
+  excludedSongCount: number;
+  model?: string;
+  durationMs: number;
+  /** Everything Gemini returned, before filtering. */
+  generatedSongs: LoggedSong[];
+  rejectedByGenre: LoggedSong[];
+  duplicateCount: number;
+  /** Songs kept after the genre, duplicate and history filters. */
+  returnedSongCount: number;
+  error?: string;
+};
+
+export type YoutubeLookupLogResult = {
+  artist: string;
+  title: string;
+  result: "cache" | "youtube" | "failed";
+  youtubeId?: string | null;
+  /** Artist and title after the YouTube match, when they changed. */
+  matchedArtist?: string;
+  matchedTitle?: string;
+  error?: string;
+};
+
+export type SongPreparationLogEntry = {
+  createdAt: string;
+  kind: "song_preparation";
+  stage: PrepareGameStage;
+  playableBefore: number;
+  playableAfter: number;
+  targetSongCount: number;
+  youtubeLookups?: YoutubeLookupLogResult[];
+  youtubeQuotaExceeded?: boolean;
+  refillAddedSongs?: number;
+  databaseAddedSongs?: LoggedSong[];
+  ready: boolean;
+  canContinue: boolean;
+  durationMs: number;
+};
+
+export type GameStartLogEntry = {
+  createdAt: string;
+  kind: "game_start";
+  gameId: string;
+  request: GenerateSongListParams;
+  players: number;
+  songs: LoggedSong[];
+};
+
+export type RoundStartLogEntry = {
+  createdAt: string;
+  kind: "round_start";
+  gameId: string;
+  roundNumber: number;
+  playerId: number;
+  song: LoggedSong;
+  startOffsetSeconds: number;
+  clipDurationSeconds: number;
+};
+
+export type AnswerLogEntry = {
+  createdAt: string;
+  kind: "answer";
+  gameId?: string;
+  language?: string;
+  roundNumber: number;
+  playerId: number;
+  transcript: string;
+  transcriptionMs?: number;
+  transcriptionModel?: string;
+  correctArtist: string;
+  correctTitle: string;
+  skipped: boolean;
+  /** Verdict from the transcript (local match or Gemini text judge). */
+  textJudge?: JudgeSongAnswerResult;
+  /** Second opinion from the recorded audio, when it ran. */
+  audioJudge?: JudgeSongAnswerResult | { error: string };
+  /** Final verdict that decided the points. */
+  judgeResult: JudgeSongAnswerResult;
+  pointsAwarded: number;
+  playerScoreAfter?: number;
+};
+
+export type GameEndLogEntry = {
+  createdAt: string;
+  kind: "game_end";
+  gameId: string;
+  reason: "all_songs_played" | "no_songs_left" | "finished_by_command";
+  roundsPlayed: number;
+  scores: { playerId: number; score: number }[];
+};
+
 export type GameLogEntry =
   | SetupTranscriptLogEntry
-  | AnswerLogEntry
   | ReplayDecisionLogEntry
-  | ErrorLogEntry;
+  | ErrorLogEntry
+  | SongGenerationLogEntry
+  | SongPreparationLogEntry
+  | GameStartLogEntry
+  | RoundStartLogEntry
+  | AnswerLogEntry
+  | GameEndLogEntry;
+
+/** A backend-written entry without its timestamp; logGameEvent adds it. */
+export type GameLogEvent = GameLogEntry extends infer Entry
+  ? Entry extends { createdAt: string }
+    ? Omit<Entry, "createdAt">
+    : never
+  : never;
 
 export type GameLogUserSummary = {
   email: string;

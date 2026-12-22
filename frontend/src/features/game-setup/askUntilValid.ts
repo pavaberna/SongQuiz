@@ -41,6 +41,15 @@ export async function askUntilValid<T extends number | string>({
     const value = parseAnswer(transcript);
 
     if (value !== null) {
+      saveGameLogEntry({
+        accepted: true,
+        context: transcriptionContext,
+        createdAt: new Date().toISOString(),
+        kind: "setup_transcript",
+        parsedValue: value,
+        transcript,
+      });
+
       return {
         transcript,
         value,

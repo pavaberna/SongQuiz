@@ -19,6 +19,7 @@ import { isYoutubeVideoEmbeddable } from "./youtubeService";
 
 export type CacheFallbackResult = {
   added: number;
+  addedSongs: StoredSong[];
   missingBeforeFallback: number;
   matchingCachedTracks: number;
 };
@@ -36,6 +37,7 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
   if (missingBeforeFallback === 0) {
     return {
       added: 0,
+      addedSongs: [],
       missingBeforeFallback,
       matchingCachedTracks: 0,
     };
@@ -97,6 +99,7 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
 
   return {
     added: fallbackSongs.length,
+    addedSongs: fallbackSongs,
     missingBeforeFallback,
     matchingCachedTracks: matchingCachedSongs.length,
   };
