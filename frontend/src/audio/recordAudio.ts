@@ -6,6 +6,11 @@ import type {
 import { playSoundEffectSafely } from "../services/soundEffectPlayer";
 
 const AUDIO_MIME_TYPE = "audio/webm";
+/** Block size of one level reading: the analyser default the threshold was tuned for. */
+const LEVEL_BLOCK_SAMPLES = 2048;
+/** Largest analyser buffer the Web Audio API allows. */
+const MAX_ANALYSER_SAMPLES = 32768;
+const AUDIO_MONITOR_INTERVAL_MS = 50;
 let recordingAudioContext: AudioContext | null = null;
 
 function getRecordingAudioContext(): AudioContext {
@@ -89,6 +94,9 @@ export async function recordAudio(
     const audioContext = getRecordingAudioContext();
     const source = audioContext.createMediaStreamSource(stream);
     const analyser = audioContext.createAnalyser();
+    // A long buffer (about 0.7 s), so a check also covers the audio since the
+    // previous one when a background tab wakes the timer only once a second.
+    analyser.fftSize = MAX_ANALYSER_SAMPLES;
     const audioSamples = new Uint8Array(analyser.fftSize);
 
     source.connect(analyser);
@@ -98,7 +106,8 @@ export async function recordAudio(
     }
 
     return await new Promise<AudioRecordingResult>((resolve, reject) => {
-      let animationFrameId: number | null = null;
+      let monitorIntervalId: number | null = null;
+      let lastCheckAt = performance.now();
       let speechDetected = false;
       let lastSpeechAt: number | null = null;
       const recordingStartedAt = performance.now();
@@ -114,8 +123,8 @@ export async function recordAudio(
       }
 
       function cleanUp(): void {
-        if (animationFrameId !== null) {
-          window.cancelAnimationFrame(animationFrameId);
+        if (monitorIntervalId !== null) {
+          window.clearInterval(monitorIntervalId);
         }
 
         signal?.removeEventListener("abort", handleAbort);
@@ -123,23 +132,54 @@ export async function recordAudio(
         analyser.disconnect();
       }
 
-      function getCurrentAudioLevel(): number {
+      /**
+       * Loudest short block in the audio since the previous check, so the
+       * level means the same with frequent checks (visible tab) and with
+       * one check a second (background tab).
+       */
+      function getCurrentAudioLevel(millisecondsSinceLastCheck: number): number {
         analyser.getByteTimeDomainData(audioSamples);
 
-        let squaredSampleTotal = 0;
+        const samplesSinceLastCheck = Math.round(
+          (millisecondsSinceLastCheck / 1000) * audioContext.sampleRate,
+        );
+        const checkedSampleCount = Math.min(
+          audioSamples.length,
+          Math.max(LEVEL_BLOCK_SAMPLES, samplesSinceLastCheck),
+        );
+        let loudestBlockLevel = 0;
 
-        for (const sample of audioSamples) {
-          const centeredSample = (sample - 128) / 128;
-          squaredSampleTotal += centeredSample * centeredSample;
+        for (
+          let blockEnd = audioSamples.length;
+          blockEnd - LEVEL_BLOCK_SAMPLES >=
+          audioSamples.length - checkedSampleCount;
+          blockEnd -= LEVEL_BLOCK_SAMPLES
+        ) {
+          let squaredSampleTotal = 0;
+
+          for (
+            let index = blockEnd - LEVEL_BLOCK_SAMPLES;
+            index < blockEnd;
+            index++
+          ) {
+            const centeredSample = (audioSamples[index] - 128) / 128;
+            squaredSampleTotal += centeredSample * centeredSample;
+          }
+
+          loudestBlockLevel = Math.max(
+            loudestBlockLevel,
+            Math.sqrt(squaredSampleTotal / LEVEL_BLOCK_SAMPLES),
+          );
         }
 
-        return Math.sqrt(squaredSampleTotal / audioSamples.length);
+        return loudestBlockLevel;
       }
 
       function monitorAudio(): void {
         const currentTime = performance.now();
         const elapsedTime = currentTime - recordingStartedAt;
-        const currentAudioLevel = getCurrentAudioLevel();
+        const currentAudioLevel = getCurrentAudioLevel(currentTime - lastCheckAt);
+        lastCheckAt = currentTime;
 
         if (
           elapsedTime >= speechDetectionDelayMs &&
@@ -163,10 +203,7 @@ export async function recordAudio(
           maximumDurationExpired
         ) {
           stopRecorder();
-          return;
         }
-
-        animationFrameId = window.requestAnimationFrame(monitorAudio);
       }
 
       recorder.addEventListener("dataavailable", (event) => {
@@ -213,7 +250,12 @@ export async function recordAudio(
       );
 
       recorder.start();
-      animationFrameId = window.requestAnimationFrame(monitorAudio);
+      // A timer, not requestAnimationFrame: animation frames stop entirely in
+      // a background tab, timers only slow down to about one a second.
+      monitorIntervalId = window.setInterval(
+        monitorAudio,
+        AUDIO_MONITOR_INTERVAL_MS,
+      );
 
       signal?.addEventListener("abort", handleAbort, {
         once: true,

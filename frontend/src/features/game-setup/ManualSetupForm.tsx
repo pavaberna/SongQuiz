@@ -13,6 +13,7 @@ const popularDecades = ["1970", "1980", "1990", "2000", "2010", "2020"];
 const popularGenres = {
   hu: [
     "Pop",
+    "Dance",
     "Rock",
     "Hiphop",
     "Rap",
