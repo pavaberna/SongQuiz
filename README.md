@@ -68,14 +68,18 @@ Az adatbázis táblái induláskor maguktól létrejönnek. Windowson a backend 
 
 ```bash
 cd backend
-npx tsc --noEmit -p .
+npm run typecheck
+npm test
 ```
 
 ```bash
 cd frontend
-npx tsc -b --noEmit
+npm run typecheck
 npm run lint
+npm test
 ```
+
+A tesztek nem hívnak külső API-t, és adatbázis sem kell hozzájuk. Ugyanezeket a GitHub Actions minden feltöltéskor lefuttatja.
 
 ## Éles indítás
 
