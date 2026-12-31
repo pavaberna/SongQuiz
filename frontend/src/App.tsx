@@ -142,6 +142,9 @@ const errorReasonMessages: Record<
       `Nem találtam dalokat ettől az előadótól: ${params?.artist ?? ""}.`,
     artist_too_few_songs: (params) =>
       `${params?.artist ?? "Az előadó"} dalaiból csak ${params?.count ?? 0} lejátszható, ez ${params?.players ?? ""} játékosnak kevés (fejenként legalább 2 kell).`,
+    audio_unreadable: () => "A felvétel megsérült. Próbáld újra.",
+    speech_to_text_error: () =>
+      "A beszédfelismerő most nem elérhető. Próbáld újra kicsit később.",
     server_error: () => "Váratlan hiba történt a szerveren.",
     server_unavailable: () =>
       "A szerver most nem elérhető, lehet, hogy éppen újraindul. Próbáld újra egy perc múlva.",
@@ -166,6 +169,9 @@ const errorReasonMessages: Record<
       `No songs were found for this artist: ${params?.artist ?? ""}.`,
     artist_too_few_songs: (params) =>
       `Only ${params?.count ?? 0} songs by ${params?.artist ?? "the artist"} are playable, too few for ${params?.players ?? ""} players (at least 2 each).`,
+    audio_unreadable: () => "The recording is damaged. Try again.",
+    speech_to_text_error: () =>
+      "Speech recognition is not available right now. Try again a bit later.",
     server_error: () => "An unexpected server error happened.",
     server_unavailable: () =>
       "The server is not available right now, it may be restarting. Try again in a minute.",

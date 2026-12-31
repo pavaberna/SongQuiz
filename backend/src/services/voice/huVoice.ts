@@ -146,6 +146,7 @@ export const huVoiceLines: VoiceLineCatalog = {
     "Ha nem tudod a választ, akkor csak mondd, hogy passz vagy kihagyom.",
   setup_retry: "Nem értettem, megismételnéd?",
   microphone_retry: "Nem hallom a mikrofont. Mondd be újra a választ!",
+  recording_retry: "A felvétel nem sikerült. Mondd be újra a választ!",
   ask_artist: "Melyik előadó dalait szeretnétek hallani?",
   restart_ask_artist:
     "Új játék indul. Melyik előadó dalait szeretnétek hallani?",

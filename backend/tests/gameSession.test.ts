@@ -25,6 +25,15 @@ vi.mock("../src/services/geminiClient", async (importOriginal) => ({
 const gemini = vi.mocked(generateTextWithFallback);
 const audio = { buffer: Buffer.from("audio"), mimeType: "audio/webm" };
 
+function createPendingRequest() {
+  let reject: (error: Error) => void = () => undefined;
+  const promise = new Promise<never>((_, rejectPromise) => {
+    reject = rejectPromise;
+  });
+
+  return { promise, reject: (error: Error) => reject(error) };
+}
+
 beforeEach(() => {
   gemini.mockReset();
   gemini.mockRejectedValue(new Error("Gemini is not available in this test."));
@@ -173,6 +182,75 @@ describe("submitAnswer", () => {
       expect(repeated.pointsAwarded).toBe(25);
       expect(repeated.session.players[0].score).toBe(25);
       expect(repeated.session.rounds).toHaveLength(1);
+    }));
+
+  it("scores exact words without Gemini only when it is allowed", () =>
+    asPlayer(async () => {
+      await startWith("Queen", "Innuendo");
+      await expect(submitAnswer("a Queen valamije")).rejects.toThrow();
+
+      const result = await submitAnswer(
+        "a Queen valamije",
+        audio,
+        undefined,
+        undefined,
+        "matched",
+      );
+
+      expect(result.pointsAwarded).toBe(10);
+      expect(result.judgeResult.source).toBe("local");
+    }));
+
+  it("does not give zero points without Gemini until the last attempt", () =>
+    asPlayer(async () => {
+      await startWith("Queen", "Innuendo");
+      const submit = (offlineJudging: "matched" | "always") =>
+        submitAnswer("kvín", audio, undefined, undefined, offlineJudging);
+
+      await expect(submit("matched")).rejects.toThrow();
+      expect((await submit("always")).pointsAwarded).toBe(0);
+    }));
+
+  it("counts an answer once when it is sent again during the judging", () =>
+    asPlayer(async () => {
+      await startWith("Queen", "Innuendo");
+      const judging = createPendingRequest();
+      gemini.mockReturnValueOnce(judging.promise);
+      const slow = submitAnswer(
+        "a Queen valamije",
+        undefined,
+        undefined,
+        undefined,
+        "always",
+      );
+      await vi.waitFor(() => expect(gemini).toHaveBeenCalled());
+
+      expect((await submitAnswer("Queen Innuendo")).pointsAwarded).toBe(25);
+      judging.reject(new Error("too slow"));
+
+      expect((await slow).pointsAwarded).toBe(25);
+      const session = await readCurrentGameSession();
+      expect(session.players[0].score).toBe(25);
+      expect(session.rounds).toHaveLength(1);
+    }));
+
+  it("keeps the pause that arrives during the judging", () =>
+    asPlayer(async () => {
+      await startWith("Queen", "Innuendo");
+      const judging = createPendingRequest();
+      gemini.mockReturnValueOnce(judging.promise);
+      const slow = submitAnswer(
+        "a Queen valamije",
+        undefined,
+        undefined,
+        undefined,
+        "always",
+      );
+      await vi.waitFor(() => expect(gemini).toHaveBeenCalled());
+      await pauseGame();
+      judging.reject(new Error("too slow"));
+
+      expect((await slow).session.status).toBe("paused");
     }));
 
   it("leaves the round open when judging fails", () =>

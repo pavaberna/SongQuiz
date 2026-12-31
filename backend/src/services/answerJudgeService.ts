@@ -6,6 +6,7 @@ import {
   answerJudgeResponseSchema,
 } from "../schemas/answerJudgeSchema";
 import {
+  AnswerAudio,
   JudgeSongAnswerFromAudioParams,
   JudgeSongAnswerParams,
   JudgeSongAnswerResult,
@@ -15,6 +16,7 @@ import {
   containsEveryRequiredWord,
   normalizeAnswerWords,
 } from "../utils/answerWords";
+import { getCoreTitle, getMainArtist } from "../utils/trackIdentity";
 import { isQuotedFromAnswer } from "./answerEvidenceService";
 import {
   GEMINI_LIGHT_FALLBACK_MODEL,
@@ -22,6 +24,7 @@ import {
 } from "./geminiClient";
 
 const JUDGE_RETRY_DELAY_MS = 500;
+const JUDGE_ATTEMPT_TIMEOUT_MS = 4000;
 const JUDGE_MAX_TOTAL_MS = 8000;
 const AUDIO_JUDGE_MAX_TOTAL_MS = 6000;
 
@@ -42,6 +45,7 @@ export async function judgeSongAnswer(
   const response = await generateTextWithFallback({
     contents: prompt,
     fallbackModel: GEMINI_LIGHT_FALLBACK_MODEL,
+    attemptTimeoutMs: JUDGE_ATTEMPT_TIMEOUT_MS,
     maxTotalMs: JUDGE_MAX_TOTAL_MS,
     retryDelayMs: JUDGE_RETRY_DELAY_MS,
     config: {
@@ -61,10 +65,9 @@ export async function judgeSongAnswer(
   return { ...result, model: response.model, durationMs };
 }
 
-export async function judgeSongAnswerFromAudio(
-  params: JudgeSongAnswerFromAudioParams,
-): Promise<JudgeSongAnswerResult> {
-  const startedAt = performance.now();
+export async function listenToAnswer(
+  audio: AnswerAudio,
+): Promise<{ heardText: string; model: string }> {
   const response = await generateTextWithFallback({
     contents: [
       {
@@ -73,13 +76,14 @@ export async function judgeSongAnswerFromAudio(
           { text: buildAnswerAudioListenPrompt() },
           {
             inlineData: {
-              data: params.audio.toString("base64"),
-              mimeType: params.audioMimeType,
+              data: audio.buffer.toString("base64"),
+              mimeType: audio.mimeType,
             },
           },
         ],
       },
     ],
+    attemptTimeoutMs: JUDGE_ATTEMPT_TIMEOUT_MS,
     fallbackModel: GEMINI_LIGHT_FALLBACK_MODEL,
     maxTotalMs: AUDIO_JUDGE_MAX_TOTAL_MS,
     retryDelayMs: JUDGE_RETRY_DELAY_MS,
@@ -92,14 +96,25 @@ export async function judgeSongAnswerFromAudio(
       },
     },
   });
-  const heardText = readHeardText(response.text);
+
+  return { heardText: readHeardText(response.text), model: response.model };
+}
+
+export async function judgeSongAnswerFromAudio(
+  params: JudgeSongAnswerFromAudioParams,
+): Promise<JudgeSongAnswerResult> {
+  const startedAt = performance.now();
+  const { heardText, model } = await listenToAnswer({
+    buffer: params.audio,
+    mimeType: params.audioMimeType,
+  });
   const noPoints = (reason: string): JudgeSongAnswerResult => ({
     artistCorrect: false,
     titleCorrect: false,
     perfectMatch: false,
     reason,
     source: "gemini_audio",
-    model: response.model,
+    model,
     durationMs: Math.round(performance.now() - startedAt),
   });
 
@@ -127,14 +142,14 @@ export async function judgeSongAnswerFromAudio(
   const durationMs = Math.round(performance.now() - startedAt);
 
   console.info(
-    `[timing] audio answer judge total=${durationMs}ms model=${response.model} artist=${judged.artistCorrect} title=${judged.titleCorrect} perfect=${judged.perfectMatch}`,
+    `[timing] audio answer judge total=${durationMs}ms model=${model} artist=${judged.artistCorrect} title=${judged.titleCorrect} perfect=${judged.perfectMatch}`,
   );
 
   return {
     ...judged,
     reason: `Heard: "${heardText}". ${judged.reason}`,
     source: "gemini_audio",
-    model: `${response.model} + ${judged.model ?? "local"}`,
+    model: `${model} + ${judged.model ?? "local"}`,
     durationMs,
   };
 }
@@ -267,6 +282,28 @@ export function judgeTitleOnlyLocally(
     titleCorrect: true,
     perfectMatch: true,
     reason: "Title matched locally.",
+    source: "local",
+    model: "local",
+    durationMs: 0,
+  };
+}
+
+export function judgeAnswerOffline(
+  params: JudgeSongAnswerParams,
+): JudgeSongAnswerResult {
+  const playerWords = normalizeAnswerWords(params.playerAnswer);
+  const contains = (text: string): boolean => {
+    const words = normalizeAnswerWords(text);
+
+    return words.length > 0 && containsEveryRequiredWord(playerWords, words);
+  };
+
+  return {
+    artistCorrect:
+      !params.titleOnly && contains(getMainArtist(params.correctArtist)),
+    titleCorrect: contains(getCoreTitle(params.correctTitle)),
+    perfectMatch: false,
+    reason: "Gemini was not available, only exact words were matched.",
     source: "local",
     model: "local",
     durationMs: 0,

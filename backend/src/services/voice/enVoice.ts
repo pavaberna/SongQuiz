@@ -49,6 +49,7 @@ export const enVoiceLines: VoiceLineCatalog = {
   pass_hint: "If you do not know the answer, just say pass or skip.",
   setup_retry: "I didn't understand. Could you repeat that?",
   microphone_retry: "I can't hear the microphone. Please say your answer again.",
+  recording_retry: "The recording failed. Please say your answer again.",
   ask_artist: "Which artist's songs would you like to hear?",
   restart_ask_artist:
     "A new game is starting. Which artist's songs would you like to hear?",

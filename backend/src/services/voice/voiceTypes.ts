@@ -21,6 +21,7 @@ export const voiceLineKeys = [
   "pass_hint",
   "setup_retry",
   "microphone_retry",
+  "recording_retry",
   "ask_artist",
   "restart_ask_artist",
   "artist_not_found",

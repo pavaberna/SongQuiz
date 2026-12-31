@@ -8,6 +8,8 @@ export type ApiErrorCode =
   | "not_enough_songs"
   | "artist_no_songs"
   | "artist_too_few_songs"
+  | "audio_unreadable"
+  | "speech_to_text_error"
   | "server_error"
   | "server_unavailable"
   | "network";

@@ -12,6 +12,9 @@ export const GEMINI_SONG_LIST_FALLBACK_MODEL =
 export const GEMINI_LIGHT_FALLBACK_MODEL =
   process.env.GEMINI_FALLBACK_MODEL?.trim() || "gemini-3.5-flash-lite";
 
+const DEFAULT_ATTEMPT_TIMEOUT_MS = 60_000;
+const MIN_ATTEMPT_TIMEOUT_MS = 1000;
+
 const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const RETRYABLE_NETWORK_CODES = new Set([
   "ECONNRESET",
@@ -26,6 +29,7 @@ type GenerateWithFallbackParams = {
   contents: ContentListUnion;
   fallbackModel: string;
   retryDelayMs?: number;
+  attemptTimeoutMs?: number;
   maxTotalMs?: number;
   primaryModel?: string;
 };
@@ -81,6 +85,7 @@ function wait(milliseconds: number): Promise<void> {
 }
 
 export async function generateTextWithFallback({
+  attemptTimeoutMs = DEFAULT_ATTEMPT_TIMEOUT_MS,
   config,
   contents,
   fallbackModel,
@@ -111,9 +116,15 @@ export async function generateTextWithFallback({
       break;
     }
 
+    const timeoutMs = Math.max(
+      Math.min(attemptTimeoutMs, maxTotalMs - (performance.now() - startedAt)),
+      MIN_ATTEMPT_TIMEOUT_MS,
+    );
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+
     try {
       const response = await ai.models.generateContent({
-        config,
+        config: { ...config, abortSignal: timeoutSignal },
         contents,
         model,
       });
@@ -123,10 +134,16 @@ export async function generateTextWithFallback({
       }
 
       return { model, text: response.text };
-    } catch (error) {
+    } catch (caughtError) {
+      const error = timeoutSignal.aborted
+        ? new AppError(
+            "gemini_overloaded",
+            `Gemini did not answer in ${Math.round(timeoutMs)} ms.`,
+          )
+        : caughtError;
       lastError = error;
 
-      if (!isRetryableError(error)) {
+      if (!timeoutSignal.aborted && !isRetryableError(error)) {
         throw toGeminiError(error);
       }
 

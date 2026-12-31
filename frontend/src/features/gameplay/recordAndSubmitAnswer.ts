@@ -1,7 +1,3 @@
-import {
-  submitAudioAnswer,
-  submitSkippedAnswer,
-} from "../../api/answerApi";
 import { transcribeAudio } from "../../api/speechApi";
 import { recordAudio } from "../../audio/recordAudio";
 import {
@@ -11,16 +7,26 @@ import {
   INITIAL_SPEECH_TIMEOUT_MS,
   MIN_AUDIBLE_BYTES_PER_SECOND,
 } from "../../config/audioRecording";
-import type { SubmitAudioAnswerResponse } from "../../types/answer";
+import { ANSWER_UNREADABLE_ATTEMPTS } from "../../config/answerSubmission";
 import type {
-  AnswerRecordingInfo,
-  AudioRecordingResult,
-} from "../../types/audio";
+  PendingAnswer,
+  SubmitAudioAnswerResponse,
+} from "../../types/answer";
+import type { AudioRecordingResult } from "../../types/audio";
 import type { GameLanguage } from "../../types/language";
+import {
+  isUnreadableRecordingError,
+  submitPendingAnswer,
+} from "./submitPendingAnswer";
+
+export type AnswerRetryReason = "microphone" | "recording";
 
 type RecordAndSubmitAnswerOptions = {
   language: GameLanguage;
-  onMicrophoneRetry: () => Promise<void>;
+  onAnswerRecorded: (answer: PendingAnswer | null) => void;
+  onAnswerRetry: (reason: AnswerRetryReason) => Promise<void>;
+  onSubmitRetry: () => void;
+  pendingAnswer?: PendingAnswer;
   signal: AbortSignal;
 };
 
@@ -28,6 +34,13 @@ export class MicrophoneSilentError extends Error {
   constructor(microphoneLabel: string) {
     super(`The microphone gave no signal (${microphoneLabel || "unknown"}).`);
     this.name = "MicrophoneSilentError";
+  }
+}
+
+export class UnreadableRecordingError extends Error {
+  constructor() {
+    super("The recording could not be read.");
+    this.name = "UnreadableRecordingError";
   }
 }
 
@@ -91,49 +104,80 @@ async function containsUndetectedSpeech(
 
     return transcript.trim() !== "";
   } catch (error) {
-    if (signal.aborted || !diagnostics.inputSilent) {
+    if (signal.aborted) {
       throw error;
     }
 
-    return false;
+    return !diagnostics.inputSilent;
   }
 }
 
 export async function recordAndSubmitAnswer({
   language,
-  onMicrophoneRetry,
+  onAnswerRecorded,
+  onAnswerRetry,
+  onSubmitRetry,
+  pendingAnswer,
   signal,
 }: RecordAndSubmitAnswerOptions): Promise<SubmitAudioAnswerResponse> {
+  let answer = pendingAnswer;
+  let silentAttempts = 0;
+  let unreadableAttempts = 0;
+
   for (let attempt = 1; ; attempt++) {
-    const recording = await recordAudio({
-      initialSpeechTimeoutMs: INITIAL_SPEECH_TIMEOUT_MS,
-      maximumDurationMs: ANSWER_MAXIMUM_RECORDING_MS,
-      playMicrophoneOffSound: false,
-      signal,
-      silenceAfterSpeechMs: ANSWER_SILENCE_AFTER_SPEECH_MS,
-    });
-    const recordingInfo: AnswerRecordingInfo = {
-      ...recording.diagnostics,
-      attempt,
-      device: describeDevice(),
-    };
+    if (!answer) {
+      const recording = await recordAudio({
+        initialSpeechTimeoutMs: INITIAL_SPEECH_TIMEOUT_MS,
+        maximumDurationMs: ANSWER_MAXIMUM_RECORDING_MS,
+        playMicrophoneOffSound: false,
+        signal,
+        silenceAfterSpeechMs: ANSWER_SILENCE_AFTER_SPEECH_MS,
+      });
+      const hasAnswer =
+        recording.audio !== null &&
+        (recording.speechDetected ||
+          (await containsUndetectedSpeech(recording, language, signal)));
 
-    if (
-      recording.audio !== null &&
-      (recording.speechDetected ||
-        (await containsUndetectedSpeech(recording, language, signal)))
-    ) {
-      return submitAudioAnswer(recording.audio, signal, recordingInfo);
+      if (!hasAnswer && recording.diagnostics.inputSilent) {
+        silentAttempts++;
+
+        if (silentAttempts >= ANSWER_MICROPHONE_ATTEMPTS) {
+          throw new MicrophoneSilentError(
+            recording.diagnostics.microphoneLabel,
+          );
+        }
+
+        await onAnswerRetry("microphone");
+        continue;
+      }
+
+      answer = {
+        audio: hasAnswer ? recording.audio : null,
+        recording: {
+          ...recording.diagnostics,
+          attempt,
+          device: describeDevice(),
+        },
+      };
+      onAnswerRecorded(answer);
     }
 
-    if (!recording.diagnostics.inputSilent) {
-      return submitSkippedAnswer(signal, recordingInfo);
-    }
+    try {
+      return await submitPendingAnswer(answer, onSubmitRetry, signal);
+    } catch (error) {
+      if (signal.aborted || !isUnreadableRecordingError(error)) {
+        throw error;
+      }
 
-    if (attempt >= ANSWER_MICROPHONE_ATTEMPTS) {
-      throw new MicrophoneSilentError(recording.diagnostics.microphoneLabel);
-    }
+      answer = undefined;
+      onAnswerRecorded(null);
+      unreadableAttempts++;
 
-    await onMicrophoneRetry();
+      if (unreadableAttempts >= ANSWER_UNREADABLE_ATTEMPTS) {
+        throw new UnreadableRecordingError();
+      }
+
+      await onAnswerRetry("recording");
+    }
   }
 }

@@ -2,12 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RotateCcw, Square } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { SongPlayer } from "./SongPlayer";
-import type { SubmitAudioAnswerResponse } from "../../types/answer";
+import type {
+  PendingAnswer,
+  SubmitAudioAnswerResponse,
+} from "../../types/answer";
 import type { GameplayPhase, GameplayProps } from "../../types/gameplay";
 import {
+  type AnswerRetryReason,
   MicrophoneSilentError,
   recordAndSubmitAnswer,
+  UnreadableRecordingError,
 } from "./recordAndSubmitAnswer";
+import { AnswerNotScoredError } from "./submitPendingAnswer";
 import {
   pauseVoicePlayback,
   playVoiceInstruction,
@@ -58,6 +64,12 @@ const textByLanguage = {
     microphoneRetry: "Nem hallom a mikrofont. Mondd be újra a választ!",
     microphoneSilent:
       "Nem hallom a mikrofont. Ellenőrizd, hogy a jó mikrofon van-e kiválasztva (telefon, autó vagy fülhallgató), majd a Folytatás gombbal válaszolhatsz újra. Pontot nem vesztettél.",
+    recordingRetry: "A felvétel nem sikerült. Mondd be újra a választ!",
+    scoring: "Egy pillanat, még pontozom a választ...",
+    answerNotScored:
+      "Most nem sikerült pontozni a választ, de a felvétel megvan. A Folytatás gombbal újraküldöm, nem kell újra bemondanod.",
+    recordingUnreadable:
+      "A felvételt nem sikerült feldolgozni. A Folytatás gombbal válaszolhatsz újra. Pontot nem vesztettél.",
     correctAnswer: "Helyes válasz",
     points: "Pontok",
     recognizedAnswer: "Felismert válasz",
@@ -89,6 +101,12 @@ const textByLanguage = {
     microphoneRetry: "I can't hear the microphone. Please say your answer again!",
     microphoneSilent:
       "I can't hear the microphone. Check that the right one is selected (phone, car or headset), then press Resume to answer again. You have not lost any points.",
+    recordingRetry: "The recording failed. Please say your answer again!",
+    scoring: "One moment, still scoring the answer...",
+    answerNotScored:
+      "The answer could not be scored right now, but the recording is kept. Press Resume to send it again, you do not have to repeat it.",
+    recordingUnreadable:
+      "The recording could not be processed. Press Resume to answer again. You have not lost any points.",
     correctAnswer: "Correct answer",
     points: "Points",
     recognizedAnswer: "Recognized answer",
@@ -133,7 +151,9 @@ export function Gameplay({
   );
   const [gameSummary, setGameSummary] = useState<GameSummary | null>(null);
   const [isPaused, setIsPaused] = useState(initiallyPaused);
-  const [isMicrophoneRetry, setIsMicrophoneRetry] = useState(false);
+  const [answerNotice, setAnswerNotice] = useState<
+    AnswerRetryReason | "scoring" | null
+  >(null);
   const [isReplacingSong, setIsReplacingSong] = useState(false);
   const [isCommandPending, setIsCommandPending] = useState(false);
 
@@ -141,6 +161,10 @@ export function Gameplay({
   const answerAbortControllerRef = useRef<AbortController | null>(null);
   const answerResponseRef = useRef<SubmitAudioAnswerResponse | null>(null);
   const answeringPlaybackIdRef = useRef<string | null>(null);
+  const pendingAnswerRef = useRef<{
+    answer: PendingAnswer;
+    playbackId: string;
+  } | null>(null);
   const replayAbortControllerRef = useRef<AbortController | null>(null);
   const replacementAbortControllerRef = useRef<AbortController | null>(null);
   const replacementCountRef = useRef({ count: 0, turn: "" });
@@ -305,7 +329,11 @@ export function Gameplay({
     pauseGameplay(
       error instanceof MicrophoneSilentError
         ? text.microphoneSilent
-        : `${message} ${text.interrupted}`,
+        : error instanceof UnreadableRecordingError
+          ? text.recordingUnreadable
+          : error instanceof AnswerNotScoredError
+            ? text.answerNotScored
+            : `${message} ${text.interrupted}`,
     );
 
     void sendGameCommand("pause").catch((pauseError: unknown) => {
@@ -411,17 +439,20 @@ export function Gameplay({
     }
   }
 
-  async function askToRepeatAnswer(signal: AbortSignal): Promise<void> {
-    setIsMicrophoneRetry(true);
+  async function askToRepeatAnswer(
+    reason: AnswerRetryReason,
+    signal: AbortSignal,
+  ): Promise<void> {
+    setAnswerNotice(reason);
 
     try {
-      await playVoiceLine(language, "microphone_retry", signal);
+      await playVoiceLine(language, `${reason}_retry`, signal);
     } catch (error) {
       if (signal.aborted) {
         throw error;
       }
 
-      console.error("The microphone retry line could not be played.", error);
+      console.error("The answer retry line could not be played.", error);
     }
   }
 
@@ -442,17 +473,29 @@ export function Gameplay({
 
     answeringPlaybackIdRef.current = completedPlaybackId;
     setGameplayError(null);
-    setIsMicrophoneRetry(false);
+    const pendingAnswer =
+      pendingAnswerRef.current?.playbackId === completedPlaybackId
+        ? pendingAnswerRef.current.answer
+        : undefined;
+
+    setAnswerNotice(pendingAnswer ? "scoring" : null);
     setPhase("answering");
 
     try {
       const answerSignal = createAnswerSignal();
       const response = await recordAndSubmitAnswer({
         language,
-        onMicrophoneRetry: () => askToRepeatAnswer(answerSignal),
+        onAnswerRecorded: (answer) => {
+          pendingAnswerRef.current =
+            answer === null ? null : { answer, playbackId: completedPlaybackId };
+        },
+        onAnswerRetry: (reason) => askToRepeatAnswer(reason, answerSignal),
+        onSubmitRetry: () => setAnswerNotice("scoring"),
+        pendingAnswer,
         signal: answerSignal,
       });
 
+      pendingAnswerRef.current = null;
       answerResponseRef.current = response;
       setAnswerResponse(response);
       setPhase("result");
@@ -647,7 +690,13 @@ export function Gameplay({
 
         {phase === "answering" && !isPaused && (
           <p className="w-full max-w-[480px] rounded-full border border-fuchsia-400/30 bg-fuchsia-950/30 px-4 py-2 text-center text-sm font-bold uppercase tracking-[0.16em] text-fuchsia-100">
-            {isMicrophoneRetry ? text.microphoneRetry : text.answering}
+            {answerNotice === "microphone"
+              ? text.microphoneRetry
+              : answerNotice === "recording"
+                ? text.recordingRetry
+                : answerNotice === "scoring"
+                  ? text.scoring
+                  : text.answering}
           </p>
         )}
 

@@ -33,10 +33,8 @@ import {
 import { replaceUnplayableSong } from "./services/songReplacementService";
 import { readCurrentGameSession } from "./services/gameSessionStore";
 import multer from "multer";
-import {
-  SPEECH_TO_TEXT_MODEL,
-  transcribeAudio,
-} from "./services/speechToTextService";
+import { transcribeAnswer } from "./services/answerTranscriptionService";
+import { transcribeAudio } from "./services/speechToTextService";
 import { VoiceLineKey, voiceLineKeys } from "./services/voice/voiceTypes";
 import { GameLanguage } from "./types/language";
 import {
@@ -807,24 +805,30 @@ app.post(
       const session = await readCurrentGameSession();
 
       const transcriptionStartedAt = performance.now();
-      const text = await transcribeAudio(file, {
-        context: "song_answer",
-        language: session.language,
-      });
+      const audio = {
+        buffer: file.buffer,
+        mimeType: file.mimetype.split(";")[0].trim(),
+      };
+      const { model, text } = await transcribeAnswer(
+        file,
+        audio,
+        session.language,
+      );
       const transcriptionMs = performance.now() - transcriptionStartedAt;
 
       const answerStartedAt = performance.now();
       const result = await submitAnswer(
         text,
-        {
-          buffer: file.buffer,
-          mimeType: file.mimetype.split(";")[0].trim(),
-        },
+        audio,
         {
           durationMs: Math.round(transcriptionMs),
-          model: SPEECH_TO_TEXT_MODEL,
+          model,
         },
         parseRecordingInfo(req.body?.recording),
+        req.body?.offlineJudging === "matched" ||
+          req.body?.offlineJudging === "always"
+          ? req.body.offlineJudging
+          : undefined,
       );
       const answerMs = performance.now() - answerStartedAt;
 

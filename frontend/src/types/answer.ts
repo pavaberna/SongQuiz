@@ -1,3 +1,4 @@
+import type { AnswerRecordingInfo } from "./audio";
 import type { GamePlayer, GameRound } from "./game";
 
 export type AnswerJudgeResult = {
@@ -43,6 +44,14 @@ export type AnswerVoiceInstruction = {
     correctTitle: string;
     points: number;
   };
+};
+
+export type OfflineJudging = "matched" | "always";
+
+export type PendingAnswer = {
+  audio: Blob | null;
+  hasFailed?: boolean;
+  recording: AnswerRecordingInfo;
 };
 
 export type SubmitAudioAnswerResponse = {

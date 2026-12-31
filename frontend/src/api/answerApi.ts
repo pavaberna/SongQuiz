@@ -1,13 +1,18 @@
-import type { SubmitAudioAnswerResponse } from "../types/answer";
-import type { ApiErrorResponse } from "../types/api";
+import { ANSWER_SUBMIT_TIMEOUT_MS } from "../config/answerSubmission";
+import type {
+  OfflineJudging,
+  SubmitAudioAnswerResponse,
+} from "../types/answer";
 import { API_BASE_URL } from "./apiConfig";
 import type { AnswerRecordingInfo } from "../types/audio";
-import { apiFetch } from "./apiFetch";
+import { readApiError } from "./apiError";
+import { fetchWithTimeout } from "./fetchWithTimeout";
 
 export async function submitAudioAnswer(
   audio: Blob,
   signal?: AbortSignal,
   recording?: AnswerRecordingInfo,
+  offlineJudging?: OfflineJudging,
 ): Promise<SubmitAudioAnswerResponse> {
   const startedAt = performance.now();
   const formData = new FormData();
@@ -18,13 +23,17 @@ export async function submitAudioAnswer(
     formData.append("recording", JSON.stringify(recording));
   }
 
+  if (offlineJudging) {
+    formData.append("offlineJudging", offlineJudging);
+  }
+
   const url = new URL("/api/dev/submit-audio-answer", API_BASE_URL);
 
-  const response = await apiFetch(url, {
-    body: formData,
-    method: "POST",
-    signal,
-  });
+  const response = await fetchWithTimeout(
+    url,
+    { body: formData, method: "POST", signal },
+    ANSWER_SUBMIT_TIMEOUT_MS,
+  );
   const serverTiming = response.headers.get("Server-Timing");
 
   console.info(
@@ -32,13 +41,9 @@ export async function submitAudioAnswer(
   );
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Submitting the audio answer failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Submitting the audio answer failed with status ${response.status}.`,
     );
   }
   const data = (await response.json()) as SubmitAudioAnswerResponse;
@@ -59,23 +64,26 @@ export async function submitSkippedAnswer(
   recording?: AnswerRecordingInfo,
 ): Promise<SubmitAudioAnswerResponse> {
   const url = new URL("/api/dev/submit-answer", API_BASE_URL);
-  const response = await apiFetch(url, {
-    body: JSON.stringify({ answer: "pass", ...(recording ? { recording } : {}) }),
-    headers: {
-      "Content-Type": "application/json",
+  const response = await fetchWithTimeout(
+    url,
+    {
+      body: JSON.stringify({
+        answer: "pass",
+        ...(recording ? { recording } : {}),
+      }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      signal,
     },
-    method: "POST",
-    signal,
-  });
+    ANSWER_SUBMIT_TIMEOUT_MS,
+  );
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Submitting the skipped answer failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Submitting the skipped answer failed with status ${response.status}.`,
     );
   }
 

@@ -34,6 +34,8 @@ export type AnswerTranscription = {
   model: string;
 };
 
+export type OfflineJudging = "matched" | "always";
+
 export type AnswerAudio = {
   buffer: Buffer;
   mimeType: string;

@@ -55,6 +55,7 @@ import {
   SONG_REFILL_WEB_SEARCH_ATTEMPTS,
 } from "../config/songRules";
 import {
+  judgeAnswerOffline,
   calculateAnswerPoints,
   calculateTitleOnlyPoints,
   judgeTitleOnlyLocally,
@@ -69,6 +70,7 @@ import type {
   AnswerTranscription,
   JudgeSongAnswerResult,
   SubmitAnswerResult,
+  OfflineJudging,
 } from "../types/answer";
 import {
   selectDiverseGameSongs,
@@ -459,42 +461,50 @@ export async function endGame(): Promise<EndGameResult> {
   return { deleted: true };
 }
 
+function getCompletedRoundResult(
+  session: GameSession,
+  currentRound: GameRound,
+): SubmitAnswerResult {
+  if (
+    typeof currentRound.pointsAwarded !== "number" ||
+    currentRound.judgeResult === undefined
+  ) {
+    throw new Error("The completed round does not contain an answer result.");
+  }
+
+  return {
+    session,
+    playerId: currentRound.currentPlayer.id,
+    pointsAwarded: currentRound.pointsAwarded,
+    skipped:
+      currentRound.pointsAwarded === 0 &&
+      detectPassAnswer(currentRound.playerAnswer ?? "") !== "none",
+    judgeResult: currentRound.judgeResult,
+    correctAnswer: {
+      artist: currentRound.currentSong.artist,
+      title: currentRound.currentSong.title,
+      year: currentRound.currentSong.year,
+    },
+  };
+}
+
 export async function submitAnswer(
   answer: string,
   audio?: AnswerAudio,
   transcription?: AnswerTranscription,
   recording?: AnswerRecordingInfo,
+  offlineJudging?: OfflineJudging,
 ): Promise<SubmitAnswerResult> {
-  const session = await readCurrentGameSession();
+  let session = await readCurrentGameSession();
 
   if (!session.currentRound) {
     throw new Error("There is no active round.");
   }
 
-  const currentRound = session.currentRound;
+  let currentRound = session.currentRound;
 
   if (currentRound.status === "completed") {
-    if (
-      typeof currentRound.pointsAwarded !== "number" ||
-      currentRound.judgeResult === undefined
-    ) {
-      throw new Error("The completed round does not contain an answer result.");
-    }
-
-    return {
-      session,
-      playerId: currentRound.currentPlayer.id,
-      pointsAwarded: currentRound.pointsAwarded,
-      skipped:
-        currentRound.pointsAwarded === 0 &&
-        detectPassAnswer(currentRound.playerAnswer ?? "") !== "none",
-      judgeResult: currentRound.judgeResult,
-      correctAnswer: {
-        artist: currentRound.currentSong.artist,
-        title: currentRound.currentSong.title,
-        year: currentRound.currentSong.year,
-      },
-    };
+    return getCompletedRoundResult(session, currentRound);
   }
 
   const passKind = detectPassAnswer(answer);
@@ -520,15 +530,32 @@ export async function submitAnswer(
       source: "skip",
     };
   } else {
+    const judgeParams = {
+      playerAnswer: answer,
+      correctArtist: currentRound.currentSong.artist,
+      correctTitle: currentRound.currentSong.title,
+      titleOnly: isArtistMode,
+    };
+    let isJudgedOffline = false;
+
     judgeResult =
       (isArtistMode
         ? judgeTitleOnlyLocally(answer, currentRound.currentSong.title)
         : null) ??
-      (await judgeSongAnswer({
-        playerAnswer: answer,
-        correctArtist: currentRound.currentSong.artist,
-        correctTitle: currentRound.currentSong.title,
-        titleOnly: isArtistMode,
+      (await judgeSongAnswer(judgeParams).catch((error: unknown) => {
+        const offlineResult = judgeAnswerOffline(judgeParams);
+
+        if (
+          offlineJudging === "always" ||
+          (offlineJudging === "matched" &&
+            calculateAnswerPoints(offlineResult) > 0)
+        ) {
+          console.warn("Gemini could not judge, matching the words only.", error);
+          isJudgedOffline = true;
+          return offlineResult;
+        }
+
+        throw error;
       }));
 
     if (isArtistMode) {
@@ -537,7 +564,7 @@ export async function submitAnswer(
 
     textJudge = judgeResult;
 
-    if (audio && !judgeResult.perfectMatch) {
+    if (audio && !judgeResult.perfectMatch && !isJudgedOffline) {
       const opinion = await addAudioJudgeOpinion(
         judgeResult,
         audio,
@@ -556,6 +583,25 @@ export async function submitAnswer(
     ? calculateTitleOnlyPoints(judgeResult)
     : calculateAnswerPoints(judgeResult);
   const skipped = passKind !== "none" && points === 0;
+  const judgedRound = currentRound;
+
+  session = await readCurrentGameSession();
+
+  if (
+    !session.currentRound ||
+    session.currentRound.roundNumber !== judgedRound.roundNumber ||
+    session.currentRound.currentPlayer.id !== judgedRound.currentPlayer.id ||
+    session.currentRound.currentSong.youtubeId !==
+      judgedRound.currentSong.youtubeId
+  ) {
+    throw new Error("The game has moved on since this answer was sent.");
+  }
+
+  currentRound = session.currentRound;
+
+  if (currentRound.status === "completed") {
+    return getCompletedRoundResult(session, currentRound);
+  }
 
   const player = session.players.find(
     (player) => player.id === currentRound.currentPlayer.id,

@@ -10,6 +10,8 @@ export type AppErrorCode =
   | "not_enough_songs"
   | "artist_no_songs"
   | "artist_too_few_songs"
+  | "audio_unreadable"
+  | "speech_to_text_error"
   | "server_error";
 
 export class AppError extends Error {
