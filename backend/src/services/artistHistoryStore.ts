@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 
 import { getCurrentUserStorageKey } from "../lib/requestContext";
+import type { StoredSong } from "../types/song";
 import { getCoreTitle } from "../utils/trackIdentity";
 
 type ArtistHistoryFile = {
@@ -53,6 +54,19 @@ export function getArtistTitleKey(title: string): string {
   return getCoreTitle(title);
 }
 
+export function partitionByPlayedTitles<T extends { title: string }>(
+  songs: T[],
+  playedTitles: Set<string>,
+): { freshSongs: T[]; recentSongs: T[] } {
+  const isPlayed = (song: T): boolean =>
+    playedTitles.has(getArtistTitleKey(song.title));
+
+  return {
+    freshSongs: songs.filter((song) => !isPlayed(song)),
+    recentSongs: songs.filter(isPlayed),
+  };
+}
+
 export async function readPlayedArtistTitles(
   artistKey: string,
 ): Promise<Set<string>> {
@@ -61,18 +75,20 @@ export async function readPlayedArtistTitles(
   return new Set(history.artists[artistKey]?.playedTitles ?? []);
 }
 
-export async function addPlayedArtistTitle(
+export async function addPlayedArtistSong(
   artistKey: string,
-  title: string,
+  song: Pick<StoredSong, "requestedTitle" | "title">,
 ): Promise<void> {
   const history = await readArtistHistory();
   const playedTitles = history.artists[artistKey]?.playedTitles ?? [];
-  const titleKey = getArtistTitleKey(title);
+  const titleKeys = [song.title, song.requestedTitle ?? song.title].map(
+    getArtistTitleKey,
+  );
 
-  if (!playedTitles.includes(titleKey)) {
-    history.artists[artistKey] = { playedTitles: [...playedTitles, titleKey] };
-    await saveArtistHistory(history);
-  }
+  history.artists[artistKey] = {
+    playedTitles: [...new Set([...playedTitles, ...titleKeys])],
+  };
+  await saveArtistHistory(history);
 }
 
 export async function resetPlayedArtistTitles(artistKey: string): Promise<void> {

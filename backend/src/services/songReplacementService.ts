@@ -9,8 +9,12 @@ import { AppError } from "../utils/appError";
 import { calculateStartOffset } from "../utils/gameRound";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
 import { getArtistCatalog, getArtistKey } from "./artistCatalogService";
-import { addPlayedArtistTitle } from "./artistHistoryStore";
-import { findArtistTracks } from "./artistSongListService";
+import {
+  addPlayedArtistSong,
+  partitionByPlayedTitles,
+  readPlayedArtistTitles,
+} from "./artistHistoryStore";
+import { findArtistTracks } from "./artistTrackService";
 import { logGameEvent } from "./gameLogStore";
 import { toLoggedSong } from "./gameSessionService";
 import {
@@ -102,12 +106,15 @@ async function findNewSong(
   const artist = session.mode === "artist" ? session.artist : undefined;
   const songList = await readSongListOfGame(session);
   const history = await readSongHistory();
-  const songHistory = artist ? [] : history;
-  const listSongs = partitionSongsByHistory(
-    (songList?.songs ?? []).filter(isUsable),
-    songHistory,
-  );
-  const matchingSongs = partitionSongsByHistory(
+  const playedTitles = artist
+    ? await readPlayedArtistTitles(getArtistKey(artist))
+    : new Set<string>();
+  const partition = <T extends SongReference>(songs: T[]) =>
+    artist
+      ? partitionByPlayedTitles(songs, playedTitles)
+      : partitionSongsByHistory(songs, history);
+  const listSongs = partition((songList?.songs ?? []).filter(isUsable));
+  const matchingSongs = partition(
     (
       await orEmpty(async () => {
         if (artist) {
@@ -117,16 +124,14 @@ async function findNewSong(
         return songList ? findMatchingCachedSongs(songList) : [];
       })
     ).filter(isUsable),
-    songHistory,
   );
-  const untriedSongs = partitionSongsByHistory(
+  const untriedSongs = partition(
     (songList?.songs ?? []).filter(
       (song) =>
         !hasPlayableYoutubeData(song) &&
         !song.youtubeLookupFailed &&
         isNotInGame(song),
     ),
-    songHistory,
   ).freshSongs;
 
   const steps: [SongReplacementSource, () => Promise<GameSong | null>][] = [
@@ -143,14 +148,14 @@ async function findNewSong(
       "generated",
       async () =>
         lookUpSong(
-          (
+          partition(
             await orEmpty(() =>
               generateNewSongs(session, songList, [
-                ...songHistory,
+                ...history,
                 ...session.songs,
               ]),
-            )
-          ).filter(isNotInGame),
+            ),
+          ).freshSongs.filter(isNotInGame),
           isUsable,
         ),
     ],
@@ -336,7 +341,7 @@ async function applyReplacement(
   await addSongToHistory(song);
 
   if (session.mode === "artist" && session.artist) {
-    await addPlayedArtistTitle(getArtistKey(session.artist), song.title);
+    await addPlayedArtistSong(getArtistKey(session.artist), song);
   }
 
   await logGameEvent({

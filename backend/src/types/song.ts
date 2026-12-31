@@ -38,6 +38,7 @@ export type StoredSong = GeneratedSong & {
   duration: number | null;
   viewCount: number | null;
   youtubeLookupFailed?: boolean;
+  requestedTitle?: string;
 };
 
 export type SongListRefillSource = "knowledge" | "web_search" | "artist_catalog";
@@ -55,6 +56,7 @@ export type CurrentSongListFile = {
   songs: StoredSong[];
   refills?: Partial<Record<SongListRefillSource, number>>;
   geminiErrorCode?: AppErrorCode;
+  startsNewArtistCycle?: boolean;
 };
 
 export type PlayedSongHistoryEntry = {

@@ -8,6 +8,8 @@ import type { CurrentSongListFile } from "../types/song";
 import type { YoutubeLookupLogResult } from "../types/gameLog";
 import { findCachedTrackBySong, saveTrackToCache } from "./trackRepository";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
+import { getArtistKey } from "./artistCatalogService";
+import { getArtistTitleKey, readPlayedArtistTitles } from "./artistHistoryStore";
 import { SONGS_PER_PLAYER } from "../config/songRules";
 import {
   getUniqueSongs,
@@ -81,6 +83,7 @@ export async function enrichSongWithCacheOrYoutube(
     return "cache";
   }
 
+  const requestedTitle = song.title;
   const youtubeData = await findYoutubeVideoForSong({
     artist: song.artist,
     title: song.title,
@@ -93,6 +96,10 @@ export async function enrichSongWithCacheOrYoutube(
   song.viewCount = youtubeData.viewCount;
 
   await saveTrackToCache(song);
+
+  if (song.title !== requestedTitle) {
+    song.requestedTitle = requestedTitle;
+  }
 
   return "youtube";
 }
@@ -141,7 +148,13 @@ export async function enrichSongsWithYoutubeData(
 ): Promise<EnrichSongsResult> {
   const startedAt = performance.now();
   const songlist = await readCurrentSongList();
-  const songHistory = await readSongHistory();
+  const artist =
+    songlist.request.mode === "artist" ? songlist.request.artist : undefined;
+  const songHistory = artist ? [] : await readSongHistory();
+  const playedArtistTitles =
+    artist && !songlist.startsNewArtistCycle
+      ? await readPlayedArtistTitles(getArtistKey(artist))
+      : new Set<string>();
 
   let enriched = 0;
   let cacheHits = 0;
@@ -191,9 +204,10 @@ export async function enrichSongsWithYoutubeData(
     for (const attempt of attempts) {
       if (
         attempt.success &&
-        songHistory.some((historySong) =>
-          songsHaveSameIdentity(historySong, attempt.song),
-        )
+        (playedArtistTitles.has(getArtistTitleKey(attempt.song.title)) ||
+          songHistory.some((historySong) =>
+            songsHaveSameIdentity(historySong, attempt.song),
+          ))
       ) {
         results.push({
           ...attempt.original,

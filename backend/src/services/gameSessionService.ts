@@ -43,7 +43,12 @@ import {
   shrinkArtistSongListToPlayable,
 } from "./artistSongListService";
 import { getArtistKey } from "./artistCatalogService";
-import { addPlayedArtistTitle } from "./artistHistoryStore";
+import {
+  addPlayedArtistSong,
+  partitionByPlayedTitles,
+  readPlayedArtistTitles,
+  resetPlayedArtistTitles,
+} from "./artistHistoryStore";
 import {
   CLIP_DURATION_SECONDS,
   SONG_REFILL_KNOWLEDGE_ATTEMPTS,
@@ -90,7 +95,20 @@ export function createPlayers(playersCount: number): GamePlayer[] {
 
 export async function createGameSessionFromCurrentSongList(): Promise<GameSession> {
   const currentSongList = await readCurrentSongList();
-  const songHistory = await readSongHistory();
+  const artistKey =
+    currentSongList.request.mode === "artist" && currentSongList.request.artist
+      ? getArtistKey(currentSongList.request.artist)
+      : null;
+  const songs = selectGameSongs(
+    currentSongList,
+    artistKey === null ? await readSongHistory() : [],
+    artistKey === null ? null : await readPlayedArtistTitles(artistKey),
+  );
+
+  if (artistKey !== null && currentSongList.startsNewArtistCycle) {
+    await resetPlayedArtistTitles(artistKey);
+  }
+
   const session: GameSession = {
     id: randomUUID(),
     language: currentSongList.request.language ?? "hu",
@@ -104,7 +122,7 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
       ? { artist: currentSongList.request.artist }
       : {}),
     currentPlayerIndex: 0,
-    songs: selectGameSongs(currentSongList, songHistory),
+    songs,
     roundNumber: 0,
     currentRound: null,
     rounds: [],
@@ -362,7 +380,7 @@ export async function startNextRound(): Promise<GameSession> {
   await addSongToHistory(currentSong);
 
   if (session.mode === "artist" && session.artist) {
-    await addPlayedArtistTitle(getArtistKey(session.artist), currentSong.title);
+    await addPlayedArtistSong(getArtistKey(session.artist), currentSong);
   }
 
   await saveCurrentGameSession(session);
@@ -795,6 +813,7 @@ function normalizeGameCommand(rawCommand: string): GameCommand | null {
 function selectGameSongs(
   currentSongList: CurrentSongListFile,
   songHistory: PlayedSongHistoryEntry[],
+  playedArtistTitles: Set<string> | null,
 ): GameSong[] {
   const playableSongs = getUniqueSongs(
     currentSongList.songs.filter(hasPlayableYoutubeData),
@@ -810,22 +829,23 @@ function selectGameSongs(
     played: false,
   }));
 
-  if (currentSongList.request.mode === "artist") {
-    return selectDiverseGameSongs(gameSongs, currentSongList.targetSongCount);
-  }
-
-  const { freshSongs, recentSongs } = partitionSongsByHistory(
-    gameSongs,
-    songHistory,
-  );
+  const { freshSongs, recentSongs } =
+    playedArtistTitles === null
+      ? partitionSongsByHistory(gameSongs, songHistory)
+      : partitionByPlayedTitles(gameSongs, playedArtistTitles);
   const selectedFreshSongs = selectDiverseGameSongs(
     freshSongs,
     Math.min(currentSongList.targetSongCount, freshSongs.length),
   );
-  const reusedSongs = recentSongs.slice(
-    0,
-    currentSongList.targetSongCount - selectedFreshSongs.length,
-  );
+  const reusedSongCount =
+    currentSongList.targetSongCount - selectedFreshSongs.length;
+  const reusedSongs =
+    playedArtistTitles === null
+      ? recentSongs.slice(0, reusedSongCount)
+      : selectDiverseGameSongs(
+          recentSongs,
+          Math.min(reusedSongCount, recentSongs.length),
+        );
 
   if (reusedSongs.length > 0) {
     console.warn(

@@ -3,7 +3,6 @@ import {
   SONG_GENERATION_BUFFER_MULTIPLIER,
   SONG_GENERATION_MIN_EXTRA_SONGS,
 } from "../config/songRules";
-import { prisma } from "../lib/prisma";
 import type {
   CurrentSongListFile,
   GeneratedSong,
@@ -11,15 +10,13 @@ import type {
   SongPopularityTier,
   StoredSong,
 } from "../types/song";
-import { normalizeText } from "../utils/trackIdentity";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
 import { getArtistCatalog, getArtistKey } from "./artistCatalogService";
 import {
-  getArtistTitleKey,
+  partitionByPlayedTitles,
   readPlayedArtistTitles,
-  resetPlayedArtistTitles,
 } from "./artistHistoryStore";
-import { trackToStoredSong } from "./songCacheFallbackService";
+import { findArtistTracks } from "./artistTrackService";
 import { shuffleSongs } from "./songDiversityService";
 import { getUniqueSongs, songsHaveSameIdentity } from "./songHistoryStore";
 import { readCurrentSongList, saveCurrentSongListFile } from "./songListStore";
@@ -50,17 +47,20 @@ export async function generateArtistSongList(
     Math.ceil(targetSongCount * SONG_GENERATION_BUFFER_MULTIPLIER),
     targetSongCount + SONG_GENERATION_MIN_EXTRA_SONGS,
   );
-  const songs = await attachKnownVideos(
-    artist,
-    await pickCatalogSongs(artist, catalog, [], candidateCount),
-  );
   const songList: CurrentSongListFile = {
     generatedAt: new Date().toISOString(),
     targetSongCount,
-    generatedSongCount: songs.length,
+    generatedSongCount: 0,
     request,
-    songs,
+    songs: [],
   };
+  const songs = await attachKnownVideos(
+    artist,
+    await pickArtistSongs(songList, artist, catalog, candidateCount),
+  );
+
+  songList.songs = songs;
+  songList.generatedSongCount = songs.length;
 
   await saveCurrentSongListFile(songList);
 
@@ -86,10 +86,10 @@ export async function refillArtistSongList(): Promise<number> {
   const catalog = await getArtistCatalog(artist);
   const newSongs = await attachKnownVideos(
     artist,
-    await pickCatalogSongs(
+    await pickArtistSongs(
+      songList,
       artist,
       catalog,
-      songList.songs,
       missing + SONG_GENERATION_MIN_EXTRA_SONGS,
     ),
   );
@@ -117,9 +117,10 @@ export async function addArtistDatabaseSongs(): Promise<StoredSong[]> {
     return [];
   }
 
-  const newSongs = (await findArtistTracks(artist)).filter(
-    (song) =>
-      !songList.songs.some((listSong) => songsHaveSameIdentity(listSong, song)),
+  const newSongs = await pickArtistSongs(
+    songList,
+    artist,
+    await findArtistTracks(artist),
   );
 
   songList.songs.push(...newSongs);
@@ -153,40 +154,40 @@ export async function shrinkArtistSongListToPlayable(): Promise<void> {
   );
 }
 
-async function pickCatalogSongs(
+async function pickArtistSongs<T extends GeneratedSong>(
+  songList: CurrentSongListFile,
   artist: string,
-  catalog: GeneratedSong[],
-  excludedSongs: GeneratedSong[],
-  count: number,
-): Promise<GeneratedSong[]> {
-  const artistKey = getArtistKey(artist);
-  const playedTitles = await readPlayedArtistTitles(artistKey);
-  const available = catalog.filter(
+  songs: T[],
+  count = songs.length,
+): Promise<T[]> {
+  const available = songs.filter(
     (song) =>
-      !excludedSongs.some((excludedSong) =>
-        songsHaveSameIdentity(excludedSong, song),
-      ),
+      !songList.songs.some((listSong) => songsHaveSameIdentity(listSong, song)),
   );
-  const unplayed = available.filter(
-    (song) => !playedTitles.has(getArtistTitleKey(song.title)),
+  const { freshSongs: unplayed, recentSongs: played } = partitionByPlayedTitles(
+    available,
+    await readPlayedArtistTitles(getArtistKey(artist)),
   );
-  const picked = interleaveTiers(unplayed).slice(0, count);
+  const playableSongCount = getUniqueSongs(
+    songList.songs.filter(hasPlayableYoutubeData),
+  ).length;
+  const smallestGame = songList.request.players * MIN_ARTIST_SONGS_PER_PLAYER;
 
-  if (picked.length < count && playedTitles.size > 0) {
-    await resetPlayedArtistTitles(artistKey);
-
-    const played = available.filter((song) => !picked.includes(song));
-    picked.push(...interleaveTiers(played).slice(0, count - picked.length));
+  if (playableSongCount + unplayed.length < smallestGame && played.length > 0) {
+    songList.startsNewArtistCycle = true;
   }
 
-  return picked;
+  return [
+    ...interleaveTiers(unplayed),
+    ...(songList.startsNewArtistCycle ? interleaveTiers(played) : []),
+  ].slice(0, count);
 }
 
-function interleaveTiers(songs: GeneratedSong[]): GeneratedSong[] {
+function interleaveTiers<T extends GeneratedSong>(songs: T[]): T[] {
   const tiers = TIER_ORDER.map((tier) =>
     shuffleSongs(songs.filter((song) => song.popularityTier === tier)),
   );
-  const interleaved: GeneratedSong[] = [];
+  const interleaved: T[] = [];
 
   while (tiers.some((tier) => tier.length > 0)) {
     for (const tier of tiers) {
@@ -221,13 +222,4 @@ async function attachKnownVideos(
         }
       : { ...song, youtubeId: null, duration: null, viewCount: null };
   });
-}
-
-export async function findArtistTracks(artist: string): Promise<StoredSong[]> {
-  const artistText = normalizeText(artist);
-  const tracks = await prisma.track.findMany();
-
-  return tracks
-    .filter((track) => normalizeText(track.artist).includes(artistText))
-    .map(trackToStoredSong);
 }

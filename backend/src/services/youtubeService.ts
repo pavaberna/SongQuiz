@@ -23,6 +23,8 @@ const pacificDateFormatter = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
 });
 
+const MAX_VIDEOS_PER_REQUEST = 50;
+
 let quotaExhaustedDate: string | null = null;
 
 export class YoutubeQuotaExceededError extends Error {
@@ -123,6 +125,19 @@ function isGoogleDailyQuotaError(error: unknown): boolean {
   );
 }
 
+function createYoutubeClient() {
+  const apiKey = process.env.YOUTUBE_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("YOUTUBE_API_KEY is missing.");
+  }
+
+  return google.youtube({
+    version: "v3",
+    auth: apiKey,
+  });
+}
+
 async function runYoutubeRequest<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
@@ -197,16 +212,7 @@ async function findYoutubeVideoUsingOfficialApi(
   params: FindYoutubeVideoParams,
   query: string,
 ): Promise<YoutubeSongMatch> {
-  const apiKey = process.env.YOUTUBE_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("YOUTUBE_API_KEY is missing.");
-  }
-
-  const youtube = google.youtube({
-    version: "v3",
-    auth: apiKey,
-  });
+  const youtube = createYoutubeClient();
 
   const searchResponse = await runYoutubeRequest(() =>
     youtube.search.list({
@@ -275,6 +281,42 @@ async function findYoutubeVideoUsingOfficialApi(
   }
 
   return selectMatchingVideo(params, videoMatches, query);
+}
+
+export async function fetchYoutubeViewCounts(
+  youtubeIds: string[],
+): Promise<Map<string, number>> {
+  const viewCounts = new Map<string, number>();
+
+  if (isYoutubeQuotaCurrentlyExhausted()) {
+    return viewCounts;
+  }
+
+  const youtube = createYoutubeClient();
+
+  for (
+    let start = 0;
+    start < youtubeIds.length;
+    start += MAX_VIDEOS_PER_REQUEST
+  ) {
+    const response = await runYoutubeRequest(() =>
+      youtube.videos.list({
+        part: ["statistics"],
+        id: youtubeIds.slice(start, start + MAX_VIDEOS_PER_REQUEST),
+        maxResults: MAX_VIDEOS_PER_REQUEST,
+      }),
+    );
+
+    for (const video of response.data.items ?? []) {
+      const viewCount = Number(video.statistics?.viewCount);
+
+      if (video.id && Number.isSafeInteger(viewCount)) {
+        viewCounts.set(video.id, viewCount);
+      }
+    }
+  }
+
+  return viewCounts;
 }
 
 const FALLBACK_NETWORK_ERROR =
