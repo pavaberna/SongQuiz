@@ -143,6 +143,8 @@ const errorReasonMessages: Record<
     audio_unreadable: () => "A felvétel megsérült. Próbáld újra.",
     speech_to_text_error: () =>
       "A beszédfelismerő most nem elérhető. Próbáld újra kicsit később.",
+    too_many_requests: () =>
+      "Túl sok kérés érkezett rövid idő alatt. Próbáld újra 10 perc múlva.",
     server_error: () => "Váratlan hiba történt a szerveren.",
     server_unavailable: () =>
       "A szerver most nem elérhető, lehet, hogy éppen újraindul. Próbáld újra egy perc múlva.",
@@ -170,6 +172,8 @@ const errorReasonMessages: Record<
     audio_unreadable: () => "The recording is damaged. Try again.",
     speech_to_text_error: () =>
       "Speech recognition is not available right now. Try again a bit later.",
+    too_many_requests: () =>
+      "Too many requests in a short time. Try again in 10 minutes.",
     server_error: () => "An unexpected server error happened.",
     server_unavailable: () =>
       "The server is not available right now, it may be restarting. Try again in a minute.",

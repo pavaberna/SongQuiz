@@ -84,6 +84,7 @@ import {
   requireAuth,
   restoreAuthenticatedUserContext,
 } from "./middleware/requireAuth";
+import { limitRequests } from "./middleware/limitRequests";
 import { logApiErrors } from "./middleware/logApiErrors";
 import {
   appendGameLogEntry,
@@ -190,7 +191,7 @@ app.post("/api/auth/logout", (req, res) => {
   res.status(204).send();
 });
 
-app.use("/api/dev", requireAuth, logApiErrors);
+app.use("/api/dev", requireAuth, limitRequests, logApiErrors);
 
 app.get("/api/dev/admin/test-logs", requireAdmin, async (_req, res) => {
   try {
