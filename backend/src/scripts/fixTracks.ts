@@ -524,7 +524,7 @@ function buildReport(data: {
 
 async function main(): Promise<void> {
   const generatedAt = new Date().toISOString();
-  const tracks = (await prisma.track.findMany({ orderBy: { id: "asc" }, where: { unplayableAt: null } })).map(
+  const tracks = (await prisma.track.findMany({ orderBy: { id: "asc" } })).map(
     toAuditTrack,
   );
   const cache = await readCache();

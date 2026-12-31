@@ -1,35 +1,47 @@
 import type { GameSession, GameSong } from "../types/game";
 import type { SongReplacementSource } from "../types/gameLog";
-import type { StoredSong } from "../types/song";
+import type {
+  CurrentSongListFile,
+  GeneratedSong,
+  StoredSong,
+} from "../types/song";
+import { AppError } from "../utils/appError";
 import { calculateStartOffset } from "../utils/gameRound";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
-import { getArtistKey } from "./artistCatalogService";
+import { getArtistCatalog, getArtistKey } from "./artistCatalogService";
 import { addPlayedArtistTitle } from "./artistHistoryStore";
 import { findArtistTracks } from "./artistSongListService";
 import { logGameEvent } from "./gameLogStore";
-import { logGameEnd, toLoggedSong } from "./gameSessionService";
+import { toLoggedSong } from "./gameSessionService";
 import {
   readCurrentGameSession,
   saveCurrentGameSession,
 } from "./gameSessionStore";
-import { findMatchingCachedSongs } from "./songCacheFallbackService";
+import { generateSongList } from "./geminiMusicCurator";
+import { findMatchingCachedSongs, trackToStoredSong } from "./songCacheFallbackService";
 import { shuffleSongs } from "./songDiversityService";
 import {
   addSongToHistory,
   partitionSongsByHistory,
   readSongHistory,
   songsHaveSameIdentity,
+  type SongReference,
 } from "./songHistoryStore";
+import { enrichSongWithCacheOrYoutube } from "./songListEnricher";
 import { readCurrentSongListIfExists } from "./songListStore";
-import { markTrackUnplayable } from "./trackRepository";
+import {
+  deleteUnplayableTrack,
+  findCachedTracksByYearRange,
+} from "./trackRepository";
 import { isYoutubeVideoEmbeddable } from "./youtubeService";
 
-const BLOCKED_VIDEO_ERROR_CODES = new Set([100, 101, 150]);
 const CANDIDATE_BATCH_SIZE = 5;
 const MAX_CHECKED_CANDIDATES = 15;
+const LOOKUP_BATCH_SIZE = 3;
+const MAX_LOOKUPS = 6;
 
 type SongReplacement = {
-  song: GameSong | null;
+  song: GameSong;
   source: SongReplacementSource;
 };
 
@@ -43,11 +55,9 @@ export async function replaceUnplayableSong(
     return session;
   }
 
-  if (BLOCKED_VIDEO_ERROR_CODES.has(errorCode)) {
-    await markTrackUnplayable(youtubeId).catch((error: unknown) => {
-      console.warn("The unplayable track could not be marked.", error);
-    });
-  }
+  await deleteUnplayableTrack(youtubeId).catch((error: unknown) => {
+    console.warn("The unplayable track could not be deleted.", error);
+  });
 
   const newSong = await findNewSong(session, youtubeId);
   const latestSession = await readCurrentGameSession();
@@ -77,59 +87,197 @@ function isCurrentSongReplaceable(
 async function findNewSong(
   session: GameSession,
   youtubeId: string,
-): Promise<SongReplacement | null> {
+): Promise<SongReplacement> {
   const unplayableYoutubeIds = new Set([
     ...(session.unplayableYoutubeIds ?? []),
     youtubeId,
   ]);
+  const isNotInGame = (song: StoredSong): boolean =>
+    !session.songs.some((gameSong) => songsHaveSameIdentity(gameSong, song));
   const isUsable = (song: StoredSong): boolean =>
     hasPlayableYoutubeData(song) &&
     !unplayableYoutubeIds.has(song.youtubeId ?? "") &&
-    !session.songs.some((gameSong) => songsHaveSameIdentity(gameSong, song));
+    isNotInGame(song);
 
+  const artist = session.mode === "artist" ? session.artist : undefined;
+  const songList = await readSongListOfGame(session);
+  const history = await readSongHistory();
+  const songHistory = artist ? [] : history;
+  const listSongs = partitionSongsByHistory(
+    (songList?.songs ?? []).filter(isUsable),
+    songHistory,
+  );
+  const matchingSongs = partitionSongsByHistory(
+    (
+      await orEmpty(async () => {
+        if (artist) {
+          return findArtistTracks(artist);
+        }
+
+        return songList ? findMatchingCachedSongs(songList) : [];
+      })
+    ).filter(isUsable),
+    songHistory,
+  );
+  const untriedSongs = partitionSongsByHistory(
+    (songList?.songs ?? []).filter(
+      (song) =>
+        !hasPlayableYoutubeData(song) &&
+        !song.youtubeLookupFailed &&
+        isNotInGame(song),
+    ),
+    songHistory,
+  ).freshSongs;
+
+  const steps: [SongReplacementSource, () => Promise<GameSong | null>][] = [
+    [
+      "song_list",
+      () => findEmbeddableSong(shuffleSongs(listSongs.freshSongs)),
+    ],
+    [
+      "database",
+      () => findEmbeddableSong(shuffleSongs(matchingSongs.freshSongs)),
+    ],
+    ["youtube_lookup", () => lookUpSong(untriedSongs, isUsable)],
+    [
+      "generated",
+      async () =>
+        lookUpSong(
+          (
+            await orEmpty(() =>
+              generateNewSongs(session, songList, [
+                ...songHistory,
+                ...session.songs,
+              ]),
+            )
+          ).filter(isNotInGame),
+          isUsable,
+        ),
+    ],
+    [
+      "recently_played",
+      () =>
+        findEmbeddableSong([
+          ...matchingSongs.recentSongs,
+          ...listSongs.recentSongs,
+        ]),
+    ],
+    [
+      "any_database_song",
+      async () => {
+        const { freshSongs, recentSongs } = partitionSongsByHistory(
+          (await orEmpty(() => findCachedTracksByYearRange()))
+            .map(trackToStoredSong)
+            .filter(isUsable),
+          history,
+        );
+
+        return findEmbeddableSong([
+          ...shuffleSongs(freshSongs),
+          ...recentSongs,
+        ]);
+      },
+    ],
+  ];
+
+  for (const [source, findSong] of steps) {
+    const song = await findSong();
+
+    if (song) {
+      return { song, source };
+    }
+  }
+
+  throw new AppError(
+    "not_enough_songs",
+    "No playable replacement was found for the current song.",
+  );
+}
+
+async function readSongListOfGame(
+  session: GameSession,
+): Promise<CurrentSongListFile | null> {
   const songList = await readCurrentSongListIfExists();
-  const isSongListOfThisGame =
-    songList !== null &&
+
+  return songList !== null &&
     songList.request.decade === session.decade &&
     songList.request.genre === session.genre &&
     (songList.request.mode ?? "classic") === (session.mode ?? "classic") &&
-    songList.request.artist === session.artist;
+    songList.request.artist === session.artist
+    ? songList
+    : null;
+}
 
-  if (!isSongListOfThisGame) {
-    return null;
+async function generateNewSongs(
+  session: GameSession,
+  songList: CurrentSongListFile | null,
+  excludedSongs: SongReference[],
+): Promise<StoredSong[]> {
+  if (session.mode === "artist") {
+    return session.artist
+      ? shuffleSongs(await getArtistCatalog(session.artist)).map(
+          withoutYoutubeData,
+        )
+      : [];
   }
 
-  const isArtistMode = session.mode === "artist" && session.artist;
-  const songHistory = isArtistMode ? [] : await readSongHistory();
-  const listSongs = partitionSongsByHistory(
-    songList.songs.filter(isUsable),
-    songHistory,
-  );
-  const listSong = await findEmbeddableSong(shuffleSongs(listSongs.freshSongs));
-
-  if (listSong) {
-    return { song: listSong, source: "song_list" };
-  }
-
-  const cachedSongs = await (
-    isArtistMode && session.artist
-      ? findArtistTracks(session.artist)
-      : findMatchingCachedSongs(songList)
-  ).catch((error: unknown) => {
-    console.warn("No replacement could be read from the database.", error);
+  if (!songList) {
     return [];
-  });
-  const databaseSongs = partitionSongsByHistory(
-    cachedSongs.filter(isUsable),
-    songHistory,
-  );
-  const databaseSong = await findEmbeddableSong([
-    ...shuffleSongs(databaseSongs.freshSongs),
-    ...databaseSongs.recentSongs,
-    ...listSongs.recentSongs,
-  ]);
+  }
 
-  return databaseSong ? { song: databaseSong, source: "database" } : null;
+  const songs = await generateSongList(songList.request, excludedSongs, {
+    targetSongCount: 1,
+  });
+
+  return songs.map(withoutYoutubeData);
+}
+
+function withoutYoutubeData(song: GeneratedSong): StoredSong {
+  return { ...song, youtubeId: null, duration: null, viewCount: null };
+}
+
+async function orEmpty<T>(readSongs: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await readSongs();
+  } catch (error) {
+    console.warn("A source of replacement songs failed.", error);
+    return [];
+  }
+}
+
+async function lookUpSong(
+  candidates: StoredSong[],
+  isUsable: (song: StoredSong) => boolean,
+): Promise<GameSong | null> {
+  const lookedUpCandidates = candidates.slice(0, MAX_LOOKUPS);
+
+  for (
+    let start = 0;
+    start < lookedUpCandidates.length;
+    start += LOOKUP_BATCH_SIZE
+  ) {
+    const songs = await Promise.all(
+      lookedUpCandidates
+        .slice(start, start + LOOKUP_BATCH_SIZE)
+        .map(async (candidate) => {
+          const song = { ...candidate };
+
+          try {
+            await enrichSongWithCacheOrYoutube(song);
+            return song;
+          } catch {
+            return null;
+          }
+        }),
+    );
+    const song = songs.find((found) => found !== null && isUsable(found));
+
+    if (song) {
+      return { ...song, played: false };
+    }
+  }
+
+  return null;
 }
 
 async function findEmbeddableSong(
@@ -160,59 +308,35 @@ async function applyReplacement(
   session: GameSession,
   youtubeId: string,
   errorCode: number,
-  newSong: SongReplacement | null,
+  { song, source }: SongReplacement,
 ): Promise<GameSession> {
   const round = session.currentRound;
 
-  if (!round) {
+  if (!round || typeof song.duration !== "number") {
     return session;
   }
 
   const failedSong = round.currentSong;
   const failedIndex = session.songs.findIndex(
-    (song) => song.youtubeId === youtubeId,
+    (gameSong) => gameSong.youtubeId === youtubeId,
   );
+  const playedSong: GameSong = { ...song, played: true };
 
   session.unplayableYoutubeIds = [
     ...(session.unplayableYoutubeIds ?? []),
     youtubeId,
   ];
-
-  let replacement: SongReplacement;
-
-  if (newSong?.song) {
-    session.songs.splice(failedIndex, 1, newSong.song);
-    replacement = newSong;
-  } else {
-    session.songs.splice(failedIndex, 1);
-    const nextSong = session.songs.find((song) => !song.played) ?? null;
-    replacement = {
-      song: nextSong,
-      source: nextSong ? "next_song" : "none",
-    };
-  }
-
-  const { song, source } = replacement;
-
-  if (song && typeof song.duration === "number") {
-    song.played = true;
-    round.currentSong = { ...song };
-    round.startOffset = calculateStartOffset(song.duration);
-    round.startedAt = new Date().toISOString();
-    round.status = "playing";
-  } else {
-    session.currentRound = null;
-    session.status = "finished";
-  }
+  session.songs.splice(failedIndex, 1, playedSong);
+  round.currentSong = { ...playedSong };
+  round.startOffset = calculateStartOffset(song.duration);
+  round.startedAt = new Date().toISOString();
+  round.status = "playing";
 
   await saveCurrentGameSession(session);
+  await addSongToHistory(song);
 
-  if (song) {
-    await addSongToHistory(song);
-
-    if (session.mode === "artist" && session.artist) {
-      await addPlayedArtistTitle(getArtistKey(session.artist), song.title);
-    }
+  if (session.mode === "artist" && session.artist) {
+    await addPlayedArtistTitle(getArtistKey(session.artist), song.title);
   }
 
   await logGameEvent({
@@ -222,13 +346,9 @@ async function applyReplacement(
     playerId: round.currentPlayer.id,
     errorCode,
     failedSong: toLoggedSong(failedSong),
-    replacementSong: song ? toLoggedSong(song) : null,
+    replacementSong: toLoggedSong(song),
     source,
   });
-
-  if (session.status === "finished") {
-    await logGameEnd(session, "no_songs_left");
-  }
 
   return session;
 }

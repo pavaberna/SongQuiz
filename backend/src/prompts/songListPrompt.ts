@@ -10,12 +10,16 @@ type BuildSongListPromptParams = GenerateSongListParams & {
   requestedGenres: string[];
   variationId: string;
   genreDescription?: string;
+  genreMix?: string[];
+  recentArtists?: string[];
+  targetYears?: number[];
 };
 
 function buildGenreRules(params: BuildSongListPromptParams): string {
   const genreMeaning = params.genreDescription
     ? `
 - Meaning of the requested genre for Hungarian players (follow this): ${params.genreDescription}
+- The artists named in that meaning only illustrate the style. Do not prefer them over other fitting artists.
 - Never add the requested genre to a song that does not genuinely belong to it, and never replace it with a loosely related style (e.g. international party hits are not Hungarian mulatós).`
     : "";
   const requestedGenres = params.requestedGenres.join(", ");
@@ -64,6 +68,37 @@ Music period rules:
 - Every song must have been originally released in the requested music period: ${params.decade}.
 - The year field is the song's original release year: never the year of a remaster, re-release, compilation, cover, remix or music video.
 - Never adjust a year to fit the period. If a song was originally released outside the period, leave it out and pick another song.`;
+}
+
+function buildVarietyRules(params: BuildSongListPromptParams): string {
+  const targetYears = params.targetYears ?? [];
+  const genreMix = params.genreMix ?? [];
+  const recentArtists = params.recentArtists ?? [];
+
+  const yearRules =
+    targetYears.length === 0
+      ? ""
+      : `
+   - Pick one song for each of these original release years, in any order: ${targetYears.join(", ")}.
+   - When no fitting song exists for a year, use any other year of the requested music period in which the genre was popular. Never fill a slot with an unknown or historical curiosity.
+   - The years are only a guide for choosing songs. The year field must always be the song's true original release year, even when it differs from the plan. Never change a year to match the plan.`;
+  const genreRules =
+    genreMix.length === 0
+      ? ""
+      : `
+   - Lean on these genres this time and spread the songs across them: ${genreMix.join(", ")}.`;
+
+  const recentArtistRules =
+    recentArtists.length === 0
+      ? ""
+      : `
+   - These artists were played recently, choose other artists whenever the genre has enough of them: ${recentArtists.join(", ")}.`;
+
+  return `
+
+6. Variety plan for this game (players complained that the same songs keep coming back):${yearRules}${genreRules}${recentArtistRules}
+   - For every slot think of several fitting songs first, then choose one that is well known but is not the first that comes to mind.
+   - Do not return an artist's single most famous song by default: other hits of the same artist are just as good.`;
 }
 
 function buildSongOriginRules(params: BuildSongListPromptParams): string {
@@ -160,7 +195,7 @@ ${buildSongOriginRules(params)}
    - Do not sort the output by popularity, artist, title, or year. Mix all three tiers throughout the array.
 
 5. Recently generated songs that must not be returned:
-${excludedSongsText}
+${excludedSongsText}${buildVarietyRules(params)}
 
 General rules:
 - Return exactly ${params.generatedSongCount} items.

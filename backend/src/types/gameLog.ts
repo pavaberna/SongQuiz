@@ -118,8 +118,10 @@ export type RoundStartLogEntry = {
 export type SongReplacementSource =
   | "song_list"
   | "database"
-  | "next_song"
-  | "none";
+  | "youtube_lookup"
+  | "generated"
+  | "recently_played"
+  | "any_database_song";
 
 export type SongReplacedLogEntry = {
   createdAt: string;
@@ -129,7 +131,7 @@ export type SongReplacedLogEntry = {
   playerId: number;
   errorCode: number;
   failedSong: LoggedSong;
-  replacementSong: LoggedSong | null;
+  replacementSong: LoggedSong;
   source: SongReplacementSource;
 };
 

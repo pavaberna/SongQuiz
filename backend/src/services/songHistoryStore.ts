@@ -9,7 +9,7 @@ import type {
   SongHistoryFile,
 } from "../types/song";
 
-const MAX_SONG_HISTORY_ENTRIES = 100;
+const MAX_SONG_HISTORY_ENTRIES = 500;
 
 export type SongReference = Pick<GeneratedSong, "artist" | "title"> & {
   youtubeId?: string | null;
@@ -79,14 +79,14 @@ export async function addSongToHistory(song: SongReference): Promise<void> {
 
 export function getUniqueSongs<T extends SongReference>(songs: T[]): T[] {
   const uniqueSongs: T[] = [];
+  const seenKeys = new Set<string>();
 
   for (const song of songs) {
-    if (
-      !uniqueSongs.some((savedSong) =>
-        songsHaveSameIdentity(savedSong, song),
-      )
-    ) {
+    const keys = getSongLookupKeys(song);
+
+    if (!keys.some((key) => seenKeys.has(key))) {
       uniqueSongs.push(song);
+      keys.forEach((key) => seenKeys.add(key));
     }
   }
 
@@ -99,13 +99,24 @@ export function partitionSongsByHistory<T extends SongReference>(
 ): { freshSongs: T[]; recentSongs: T[] } {
   const freshSongs: T[] = [];
   const recentSongs: { historyIndex: number; song: T }[] = [];
+  const historyIndexes = new Map<string, number>();
+
+  history.forEach((historySong, index) => {
+    for (const key of getSongLookupKeys(historySong)) {
+      if (!historyIndexes.has(key)) {
+        historyIndexes.set(key, index);
+      }
+    }
+  });
 
   for (const song of songs) {
-    const historyIndex = history.findIndex((historySong) =>
-      songsHaveSameIdentity(historySong, song),
+    const historyIndex = Math.min(
+      ...getSongLookupKeys(song).map(
+        (key) => historyIndexes.get(key) ?? Infinity,
+      ),
     );
 
-    if (historyIndex === -1) {
+    if (historyIndex === Infinity) {
       freshSongs.push(song);
       continue;
     }
@@ -136,6 +147,14 @@ export function songsHaveSameIdentity(
   }
 
   return getSongIdentityKey(firstSong) === getSongIdentityKey(secondSong);
+}
+
+function getSongLookupKeys(song: SongReference): string[] {
+  const identityKey = `song:${getSongIdentityKey(song)}`;
+
+  return song.youtubeId
+    ? [`video:${song.youtubeId}`, identityKey]
+    : [identityKey];
 }
 
 function getSongIdentityKey(song: SongReference): string {

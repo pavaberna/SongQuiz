@@ -871,7 +871,7 @@ async function addAudioJudgeOpinion(
   }
 }
 
-export async function logGameEnd(
+async function logGameEnd(
   session: GameSession,
   reason: "all_songs_played" | "no_songs_left" | "finished_by_command",
 ): Promise<void> {

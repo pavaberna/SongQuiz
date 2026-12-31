@@ -17,7 +17,6 @@ export async function findCachedTrackBySong(
 ): Promise<Track | null> {
   return prisma.track.findFirst({
     where: {
-      unplayableAt: null,
       artist: {
         equals: artist,
         mode: "insensitive",
@@ -38,29 +37,31 @@ export async function findCachedTracksByYearRange(
     minimumYear !== undefined && maximumYear !== undefined;
 
   return prisma.track.findMany({
-    where: {
-      unplayableAt: null,
-      ...(hasYearRange ? { year: { gte: minimumYear, lte: maximumYear } } : {}),
-    },
+    where: hasYearRange
+      ? { year: { gte: minimumYear, lte: maximumYear } }
+      : {},
   });
 }
 
-export async function findUnplayableYoutubeIds(
+export async function findBlockedYoutubeIds(
   youtubeIds: string[],
 ): Promise<Set<string>> {
-  const tracks = await prisma.track.findMany({
-    select: { youtubeId: true },
-    where: { unplayableAt: { not: null }, youtubeId: { in: youtubeIds } },
+  const videos = await prisma.blockedVideo.findMany({
+    where: { youtubeId: { in: youtubeIds } },
   });
 
-  return new Set(tracks.map(({ youtubeId }) => youtubeId));
+  return new Set(videos.map(({ youtubeId }) => youtubeId));
 }
 
-export async function markTrackUnplayable(youtubeId: string): Promise<void> {
-  await prisma.track.updateMany({
-    data: { unplayableAt: new Date() },
-    where: { youtubeId },
-  });
+export async function deleteUnplayableTrack(youtubeId: string): Promise<void> {
+  await prisma.$transaction([
+    prisma.blockedVideo.upsert({
+      create: { youtubeId },
+      update: {},
+      where: { youtubeId },
+    }),
+    prisma.track.deleteMany({ where: { youtubeId } }),
+  ]);
 }
 
 export async function saveTrackToCache(song: StoredSong): Promise<Track> {
@@ -76,9 +77,14 @@ export async function saveTrackToCache(song: StoredSong): Promise<Track> {
   const existingSong = await findCachedTrackBySong(song.artist, song.title);
 
   if (existingSong) {
+    const isVideoTaken =
+      existingSong.youtubeId !== song.youtubeId &&
+      (await findCachedTrackByYoutubeId(song.youtubeId)) !== null;
+
     return prisma.track.update({
       where: { id: existingSong.id },
       data: {
+        ...(!isVideoTaken && { youtubeId: song.youtubeId }),
         title: song.title,
         artist: song.artist,
         year: song.year,

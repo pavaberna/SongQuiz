@@ -13,7 +13,7 @@ import {
   type YoutubeVideoMatch,
 } from "../types/youtube";
 import { correctSongMetadata } from "./songMetadataCorrectionService";
-import { findUnplayableYoutubeIds } from "./trackRepository";
+import { findBlockedYoutubeIds } from "./trackRepository";
 import { validateSongVideo } from "./youtubeVideoValidator";
 
 const pacificDateFormatter = new Intl.DateTimeFormat("en-CA", {
@@ -401,12 +401,12 @@ async function selectMatchingVideo(
     );
   }
 
-  const unplayableYoutubeIds = await findUnplayableYoutubeIds(
+  const blockedYoutubeIds = await findBlockedYoutubeIds(
     videoMatches.map(({ youtubeId }) => youtubeId),
   );
 
   for (const videoMatch of videoMatches) {
-    if (unplayableYoutubeIds.has(videoMatch.youtubeId)) {
+    if (blockedYoutubeIds.has(videoMatch.youtubeId)) {
       rejectionReasons.push(
         `"${videoMatch.videoTitle}" -> failed to play earlier`,
       );

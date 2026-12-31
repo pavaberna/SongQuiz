@@ -68,7 +68,7 @@ type SongEnrichmentAttempt =
       success: false;
     };
 
-async function enrichSongWithCacheOrYoutube(
+export async function enrichSongWithCacheOrYoutube(
   song: CurrentSongListFile["songs"][number],
 ): Promise<EnrichmentSource> {
   const cachedTrack = await findCachedTrackBySong(song.artist, song.title);

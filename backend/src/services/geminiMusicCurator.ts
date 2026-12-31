@@ -21,6 +21,7 @@ import {
   partitionSongsByHistory,
   type SongReference,
 } from "./songHistoryStore";
+import { pickGenreMix, pickTargetYears } from "./songVarietyService";
 import { randomUUID } from "node:crypto";
 import { logGameEvent } from "./gameLogStore";
 import {
@@ -36,6 +37,8 @@ import {
 } from "./geminiClient";
 import { AppError } from "../utils/appError";
 import { isYearInMusicPeriod } from "../utils/musicPeriod";
+
+const RECENT_ARTIST_SONG_COUNT = 40;
 
 const CURATION_FOCUSES = [
   "Balance radio hits, fan favourites, and overlooked tracks.",
@@ -199,6 +202,15 @@ async function generateSongListWithTrace(
     ...params,
     hungarianSongMode: effectiveSongMode,
     genreDescription: genreInterpretation?.description,
+    genreMix: requestedGenres.length === 0 ? pickGenreMix() : [],
+    recentArtists: [
+      ...new Set(
+        excludedSongs
+          .slice(-RECENT_ARTIST_SONG_COUNT)
+          .map((song) => song.artist),
+      ),
+    ],
+    targetYears: pickTargetYears(params.decade, generatedSongCount),
     curationFocus,
     excludedSongs,
     generatedSongCount,
