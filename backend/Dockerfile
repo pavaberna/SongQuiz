@@ -28,6 +28,9 @@ RUN npm ci --omit=dev --omit=optional \
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 
+ARG APP_VERSION
+RUN echo "$APP_VERSION $(date -u +%Y-%m-%dT%H:%MZ)" > dist/version.txt
+
 RUN mkdir -p /app/runtime && chown node:node /app/runtime
 
 USER node

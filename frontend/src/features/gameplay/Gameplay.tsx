@@ -22,6 +22,12 @@ import { isCancelledError, playVoiceSafely } from "../../audio/playVoiceSafely";
 import { UNHEARD_VOICE_READING_MS } from "../../config/waiting";
 import { wait } from "../../utils/wait";
 import { NobodyAnsweredError } from "../game-setup/questionLimit";
+import {
+  logGamePause,
+  logGameResume,
+  toLoggedRound,
+} from "../../services/logGameInterruption";
+import type { GamePauseReason } from "../../types/gameLog";
 import { MicrophoneTimeoutError } from "../../audio/microphoneTimeoutError";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import {
@@ -38,7 +44,7 @@ import {
 } from "../../api/gameApi";
 import type { GameSummary } from "../../types/gameSummary";
 import { sendGameCommand } from "../../api/gameCommandApi";
-import type { GameCommand } from "../../types/gameCommand";
+import type { GameCommand, GameEndReason } from "../../types/gameCommand";
 import { GameControls } from "./GameControls";
 import {
   saveGameError,
@@ -175,6 +181,7 @@ export function Gameplay({
   const [isCommandPending, setIsCommandPending] = useState(false);
 
   const activePlaybackIdRef = useRef<string | null>(null);
+  const latestStateRef = useRef({ phase, round: currentRound });
   const answerAbortControllerRef = useRef<AbortController | null>(null);
   const answerResponseRef = useRef<SubmitAudioAnswerResponse | null>(null);
   const answeringPlaybackIdRef = useRef<string | null>(null);
@@ -199,6 +206,7 @@ export function Gameplay({
     currentRound.startOffset,
   ].join(":");
   activePlaybackIdRef.current = playbackId;
+  latestStateRef.current = { phase, round: currentRound };
 
   const pauseGameplay = useCallback((message: string): void => {
     answerAbortControllerRef.current?.abort();
@@ -217,8 +225,16 @@ export function Gameplay({
       return;
     }
 
-    function handleInterruption(): void {
+    let isInterrupted = false;
+
+    function handleInterruption(reason: GamePauseReason): void {
+      if (isInterrupted) {
+        return;
+      }
+
+      isInterrupted = true;
       pauseGameplay(text.interrupted);
+      logGamePause(currentRound, phase, reason);
 
       void sendGameCommand("pause", { keepalive: true }).catch(
         (error: unknown) => {
@@ -232,20 +248,28 @@ export function Gameplay({
 
     function handleVisibilityChange(): void {
       if (document.visibilityState === "hidden" && isTouchDevice()) {
-        handleInterruption();
+        handleInterruption("page_hidden");
       }
     }
 
+    function handleOffline(): void {
+      handleInterruption("offline");
+    }
+
+    function handlePageLeft(): void {
+      handleInterruption("page_left");
+    }
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("offline", handleInterruption);
-    window.addEventListener("pagehide", handleInterruption);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("pagehide", handlePageLeft);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("offline", handleInterruption);
-      window.removeEventListener("pagehide", handleInterruption);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("pagehide", handlePageLeft);
     };
-  }, [isPaused, pauseGameplay, phase, text.interrupted]);
+  }, [currentRound, isPaused, pauseGameplay, phase, text.interrupted]);
 
   useEffect(() => {
     return () => {
@@ -303,7 +327,11 @@ export function Gameplay({
       replacementCountRef.current.count >= MAX_SONG_REPLACEMENTS_PER_TURN
     ) {
       replacementCountRef.current.count = 0;
-      handleGameplayFailure(new Error(message), text.playbackFailed);
+      handleGameplayFailure(
+        new Error(message),
+        text.playbackFailed,
+        "playback",
+      );
       return;
     }
 
@@ -331,7 +359,7 @@ export function Gameplay({
       onRoundChange(newRound);
     } catch (error) {
       if (!controller.signal.aborted) {
-        handleGameplayFailure(error, text.playbackFailed);
+        handleGameplayFailure(error, text.playbackFailed, "song_replacement");
       }
     } finally {
       if (replacementAbortControllerRef.current === controller) {
@@ -341,12 +369,22 @@ export function Gameplay({
     }
   }
 
-  function handleGameplayFailure(error: unknown, userMessage?: string): void {
+  function handleGameplayFailure(
+    error: unknown,
+    userMessage?: string,
+    source = "gameplay",
+  ): void {
     const message =
       userMessage ??
       (error instanceof Error ? error.message : "Unknown gameplay error.");
 
-    saveGameError(error, "gameplay");
+    const latestState = latestStateRef.current;
+
+    saveGameError(error, source, {
+      phase: latestState.phase,
+      round: toLoggedRound(latestState.round),
+    });
+    logGamePause(latestState.round, latestState.phase, "error");
 
     pauseGameplay(
       error instanceof MicrophoneSilentError ||
@@ -366,7 +404,7 @@ export function Gameplay({
     });
   }
 
-  async function handleHome(): Promise<void> {
+  async function handleHome(reason: GameEndReason): Promise<void> {
     cancelAnswerRecording();
     cancelReplayDecision();
     cancelSongReplacement();
@@ -376,7 +414,7 @@ export function Gameplay({
     setIsCommandPending(true);
 
     try {
-      await sendGameCommand("end");
+      await sendGameCommand("end", { reason });
     } catch (error) {
       console.error("Failed to end the current game.", error);
     } finally {
@@ -389,7 +427,7 @@ export function Gameplay({
     const previousPausedState = isPaused;
 
     if (command === "end") {
-      await handleHome();
+      await handleHome("stop_button");
       return;
     }
 
@@ -412,6 +450,7 @@ export function Gameplay({
         pauseVoicePlayback();
         pauseSoundEffects();
         setIsPaused(true);
+        logGamePause(currentRound, phase, "button");
         return;
       }
 
@@ -419,6 +458,7 @@ export function Gameplay({
         resumeVoicePlayback();
         resumeSoundEffects();
         setIsPaused(false);
+        logGameResume(currentRound, phase);
 
         if (phase === "answering") {
           void handleClipComplete(playbackId, true);
@@ -675,7 +715,7 @@ export function Gameplay({
         isLanguageLocked
         isSettingsLocked={phase !== "finished"}
         language={language}
-        onHome={() => void handleHome()}
+        onHome={() => void handleHome("home_button")}
         onSettingsChange={onSettingsChange}
         settings={settings}
       />

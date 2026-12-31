@@ -90,6 +90,7 @@ import {
   clearGameLogForUser,
   readGameLogForUser,
 } from "./services/gameLogStore";
+import { gameEndCommandReasons } from "./types/gameLog";
 import { isGameLogEntry } from "./services/gameLogService";
 import { requireAdmin } from "./middleware/requireAdmin";
 import { saveUserProfile } from "./services/userProfileStore";
@@ -632,7 +633,7 @@ app.get("/api/dev/current-game-session", async (req, res) => {
     res.json(session);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      res.status(404).json({ error: "There is no current game session." });
+      res.json(null);
       return;
     }
 
@@ -743,7 +744,10 @@ app.post("/api/dev/game-command", async (req, res) => {
       return;
     }
 
-    const result = await handleGameCommand(command);
+    const endReason = gameEndCommandReasons.find(
+      (reason) => reason === req.body.reason,
+    );
+    const result = await handleGameCommand(command, endReason);
 
     res.json({ result });
   } catch (error) {

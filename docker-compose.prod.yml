@@ -6,6 +6,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
+        APP_VERSION: ${APP_VERSION:-}
         VITE_API_URL: ${PUBLIC_APP_URL:?PUBLIC_APP_URL is required}
         VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
     ports:
@@ -20,6 +21,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: runner
+      args:
+        APP_VERSION: ${APP_VERSION:-}
     environment:
       ADMIN_GOOGLE_EMAILS: ${ADMIN_GOOGLE_EMAILS:?ADMIN_GOOGLE_EMAILS is required}
       ALLOWED_GOOGLE_EMAILS: ${ALLOWED_GOOGLE_EMAILS:?ALLOWED_GOOGLE_EMAILS is required}

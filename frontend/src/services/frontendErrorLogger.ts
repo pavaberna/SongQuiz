@@ -1,4 +1,4 @@
-import { saveGameError } from "./gameLogStore";
+import { saveGameError, sendUnsentGameLogEntries } from "./gameLogStore";
 
 let isInstalled = false;
 const reportedErrors = new WeakSet<object>();
@@ -27,6 +27,10 @@ export function installGlobalErrorLogging(): void {
   }
 
   isInstalled = true;
+
+  window.addEventListener("online", () => {
+    void sendUnsentGameLogEntries();
+  });
 
   window.addEventListener("error", (event) => {
     const error =

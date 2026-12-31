@@ -77,6 +77,8 @@ import {
 } from "./songDiversityService";
 import { addCachedTracksToCurrentSongList } from "./songCacheFallbackService";
 import { calculateStartOffset, getNextRoundNumber } from "../utils/gameRound";
+import { APP_VERSION } from "../utils/appVersion";
+import type { GameEndCommandReason, GameEndLogEntry } from "../types/gameLog";
 import { parseReplayDecision } from "./parseReplayDecision";
 import {
   addSongToHistory,
@@ -131,11 +133,13 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
   };
 
   addGameEvent(session, "game_created", "Game session created");
+  await logUnfinishedGameEnd("replaced_by_new_game");
 
   await saveCurrentGameSession(session);
 
   await logGameEvent({
     kind: "game_start",
+    appVersion: APP_VERSION,
     gameId: session.id,
     request: currentSongList.request,
     players: session.players.length,
@@ -454,7 +458,10 @@ export async function finishGame(): Promise<GameSession> {
   return session;
 }
 
-export async function endGame(): Promise<EndGameResult> {
+export async function endGame(
+  reason: GameEndCommandReason = "unknown",
+): Promise<EndGameResult> {
+  await logUnfinishedGameEnd(reason);
   await deleteCurrentGameSession();
 
   return { deleted: true };
@@ -717,6 +724,7 @@ export async function getGameSummary(): Promise<GameSummary> {
 
 export async function handleGameCommand(
   rawCommand: string,
+  endReason?: GameEndCommandReason,
 ): Promise<HandleGameCommandResult> {
   const command = normalizeGameCommand(rawCommand);
 
@@ -747,7 +755,7 @@ export async function handleGameCommand(
       };
     }
     case "end": {
-      const result = await endGame();
+      const result = await endGame(endReason);
       return {
         command,
         result,
@@ -920,14 +928,26 @@ async function addAudioJudgeOpinion(
   }
 }
 
+async function logUnfinishedGameEnd(
+  reason: GameEndLogEntry["reason"],
+): Promise<void> {
+  const session = await readCurrentGameSession().catch(() => null);
+
+  if (session !== null && session.status !== "finished") {
+    await logGameEnd(session, reason);
+  }
+}
+
 async function logGameEnd(
   session: GameSession,
-  reason: "all_songs_played" | "no_songs_left" | "finished_by_command",
+  reason: GameEndLogEntry["reason"],
 ): Promise<void> {
   await logGameEvent({
     kind: "game_end",
     gameId: session.id,
     reason,
+    statusBefore: session.status,
+    songsPlanned: session.songs.length,
     roundsPlayed: session.rounds?.length ?? 0,
     scores: session.players.map((player) => ({
       playerId: player.id,

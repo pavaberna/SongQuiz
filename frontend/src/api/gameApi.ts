@@ -135,10 +135,6 @@ export async function getCurrentGameSession(): Promise<CurrentGameSession | null
   const url = new URL("/api/dev/current-game-session", API_BASE_URL);
   const response = await apiFetch(url);
 
-  if (response.status === 404) {
-    return null;
-  }
-
   if (!response.ok) {
     throw await readApiError(
       response,
@@ -146,5 +142,5 @@ export async function getCurrentGameSession(): Promise<CurrentGameSession | null
     );
   }
 
-  return (await response.json()) as CurrentGameSession;
+  return (await response.json()) as CurrentGameSession | null;
 }

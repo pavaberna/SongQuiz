@@ -1,4 +1,7 @@
+import { isConnectionError } from "../api/withConnectionRetry";
+import { APP_VERSION } from "../config/appVersion";
 import type {
+  GameErrorDetails,
   GameLogEntry,
   GameLogUserSummary,
 } from "../types/gameLog";
@@ -9,15 +12,49 @@ import {
   fetchGameLogUsers,
 } from "../api/gameLogApi";
 
-export function saveGameLogEntry(entry: GameLogEntry): void {
-  void appendGameLogEntry(entry).catch((error: unknown) => {
-    console.error("Failed to save a test log entry.", error);
-  });
+const MAX_UNSENT_ENTRIES = 50;
+const unsentEntries: GameLogEntry[] = [];
+let isSending = false;
+
+export async function sendUnsentGameLogEntries(): Promise<void> {
+  if (isSending) {
+    return;
+  }
+
+  isSending = true;
+
+  try {
+    while (unsentEntries.length > 0) {
+      const entry = unsentEntries[0];
+
+      try {
+        await appendGameLogEntry(entry);
+      } catch (error) {
+        console.error("Failed to save a test log entry.", error);
+
+        if (isConnectionError(error)) {
+          return;
+        }
+      }
+
+      if (unsentEntries[0] === entry) {
+        unsentEntries.shift();
+      }
+    }
+  } finally {
+    isSending = false;
+  }
 }
 
-type GameErrorDetails = {
-  componentStack?: string;
-};
+export function saveGameLogEntry(entry: GameLogEntry): void {
+  unsentEntries.push(entry);
+
+  if (unsentEntries.length > MAX_UNSENT_ENTRIES) {
+    unsentEntries.shift();
+  }
+
+  void sendUnsentGameLogEntries();
+}
 
 export function saveGameError(
   error: unknown,
@@ -28,6 +65,7 @@ export function saveGameError(
 
   saveGameLogEntry({
     ...details,
+    appVersion: APP_VERSION,
     createdAt: new Date().toISOString(),
     kind: "error",
     message,

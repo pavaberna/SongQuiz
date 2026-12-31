@@ -48,6 +48,7 @@ import { withConnectionRetry } from "./api/withConnectionRetry";
 import { useWakeLock } from "./hooks/useWakeLock";
 import { createRequestId } from "./utils/createRequestId";
 import { saveGameError } from "./services/gameLogStore";
+import { logGamePause } from "./services/logGameInterruption";
 import {
   pauseSoundEffects,
   playSoundEffectSafely,
@@ -267,6 +268,11 @@ function App() {
         setCurrentRound(session.currentRound);
 
         if (session.status === "in_progress") {
+          logGamePause(
+            session.currentRound,
+            session.currentRound.status,
+            "page_reloaded",
+          );
           void sendGameCommand("pause", { keepalive: true }).catch(
             (error: unknown) => {
               console.error(
@@ -296,7 +302,7 @@ function App() {
     stopSoundEffects();
 
     try {
-      await sendGameCommand("end");
+      await sendGameCommand("end", { reason: "setup_failed" });
     } catch (cleanupError) {
       console.error(
         "Failed to delete the current game after an error.",
@@ -710,7 +716,9 @@ function App() {
     stopVoicePlayback();
     stopSoundEffects();
 
-    void sendGameCommand("end").catch((error: unknown) => console.error(error));
+    void sendGameCommand("end", { reason: "setup_stopped" }).catch(
+      (error: unknown) => console.error(error),
+    );
 
     handleGameEnd();
   }

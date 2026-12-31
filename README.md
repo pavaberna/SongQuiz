@@ -89,6 +89,8 @@ Az `.env.production.example` másolata legyen `.env.production`, kitöltve, majd
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
+Ha a parancs elé odaírod, hogy `APP_VERSION=$(git rev-parse --short HEAD)`, a hibanapló azt is mutatja, melyik commit futott. Enélkül csak az építés ideje kerül bele.
+
 A Caddy szolgálja ki a frontendet, és az `/api` kéréseket a backendhez továbbítja. A mikrofon és a belépés miatt az oldalnak HTTPS-en kell elérhetőnek lennie.
 
 ## Felépítés
@@ -110,4 +112,4 @@ frontend/
 
 ## Adatkezelés
 
-A válaszok hangfelvételét az app nem tárolja, de feldolgozásra elküldi az OpenAI-nak, és szükség esetén a Google-nek is. A leiratok és a pontok felhasználónként, hibakeresési céllal naplózásra kerülnek.
+A válaszok hangfelvételét az app nem tárolja, de feldolgozásra elküldi az OpenAI-nak, és szükség esetén a Google-nek is. A leiratok, a pontok, a szünetek és a hibák felhasználónként, hibakeresési céllal naplózásra kerülnek.

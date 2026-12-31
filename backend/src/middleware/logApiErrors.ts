@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 
+import { APP_VERSION } from "../utils/appVersion";
 import { appendGameLogEntry } from "../services/gameLogStore";
 
 function getErrorMessage(body: unknown, statusCode: number): string {
@@ -37,6 +38,7 @@ export function logApiErrors(
   res.json = ((body: unknown) => {
     if (res.statusCode >= 400) {
       void appendGameLogEntry({
+        appVersion: APP_VERSION,
         createdAt: new Date().toISOString(),
         kind: "error",
         message: getErrorMessage(body, res.statusCode),

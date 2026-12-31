@@ -22,16 +22,51 @@ export type ReplayDecisionLogEntry = {
 };
 
 export type ErrorLogEntry = {
+  appVersion?: string;
   componentStack?: string;
   createdAt: string;
   kind: "error";
   message: string;
   method?: string;
   path?: string;
+  phase?: string;
+  round?: LoggedRound;
   source: string;
   stack?: string;
   statusCode?: number;
   userAgent?: string;
+};
+
+export type LoggedRound = {
+  roundNumber: number;
+  playerId: number;
+  artist: string;
+  title: string;
+  youtubeId: string | null;
+};
+
+export const gamePauseReasons = [
+  "button",
+  "page_hidden",
+  "page_left",
+  "page_reloaded",
+  "offline",
+  "error",
+] as const;
+
+export type GamePauseLogEntry = {
+  createdAt: string;
+  kind: "game_paused";
+  phase: string;
+  reason: (typeof gamePauseReasons)[number];
+  round: LoggedRound;
+};
+
+export type GameResumeLogEntry = {
+  createdAt: string;
+  kind: "game_resumed";
+  phase: string;
+  round: LoggedRound;
 };
 
 export type LoggedSong = {
@@ -98,6 +133,7 @@ export type SongPreparationLogEntry = {
 export type GameStartLogEntry = {
   createdAt: string;
   kind: "game_start";
+  appVersion: string;
   gameId: string;
   request: GenerateSongListParams;
   players: number;
@@ -170,11 +206,29 @@ export type AnswerLogEntry = {
   recording?: AnswerRecordingInfo;
 };
 
+export const gameEndCommandReasons = [
+  "stop_button",
+  "home_button",
+  "setup_stopped",
+  "setup_failed",
+] as const;
+
+export type GameEndCommandReason =
+  | (typeof gameEndCommandReasons)[number]
+  | "unknown";
+
 export type GameEndLogEntry = {
   createdAt: string;
   kind: "game_end";
   gameId: string;
-  reason: "all_songs_played" | "no_songs_left" | "finished_by_command";
+  reason:
+    | "all_songs_played"
+    | "no_songs_left"
+    | "finished_by_command"
+    | "replaced_by_new_game"
+    | GameEndCommandReason;
+  statusBefore?: string;
+  songsPlanned?: number;
   roundsPlayed: number;
   scores: { playerId: number; score: number }[];
 };
@@ -189,7 +243,9 @@ export type GameLogEntry =
   | RoundStartLogEntry
   | SongReplacedLogEntry
   | AnswerLogEntry
-  | GameEndLogEntry;
+  | GameEndLogEntry
+  | GamePauseLogEntry
+  | GameResumeLogEntry;
 
 export type GameLogEvent = GameLogEntry extends infer Entry
   ? Entry extends { createdAt: string }

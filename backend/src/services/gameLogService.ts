@@ -1,4 +1,4 @@
-import type { GameLogEntry } from "../types/gameLog";
+import { gamePauseReasons, type GameLogEntry } from "../types/gameLog";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -38,6 +38,27 @@ function isReplayDecision(entry: Record<string, unknown>): boolean {
   );
 }
 
+function isLoggedRound(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    typeof value.roundNumber === "number" &&
+    typeof value.playerId === "number" &&
+    typeof value.artist === "string" &&
+    typeof value.title === "string" &&
+    (value.youtubeId === null || typeof value.youtubeId === "string")
+  );
+}
+
+function isPauseOrResume(entry: Record<string, unknown>): boolean {
+  return (
+    (entry.kind === "game_resumed" ||
+      (entry.kind === "game_paused" &&
+        gamePauseReasons.some((reason) => reason === entry.reason))) &&
+    typeof entry.phase === "string" &&
+    isLoggedRound(entry.round)
+  );
+}
+
 function isFrontendError(entry: Record<string, unknown>): boolean {
   return (
     entry.kind === "error" &&
@@ -47,6 +68,9 @@ function isFrontendError(entry: Record<string, unknown>): boolean {
     entry.source.length > 0 &&
     (entry.componentStack === undefined ||
       typeof entry.componentStack === "string") &&
+    (entry.appVersion === undefined || typeof entry.appVersion === "string") &&
+    (entry.phase === undefined || typeof entry.phase === "string") &&
+    (entry.round === undefined || isLoggedRound(entry.round)) &&
     (entry.stack === undefined || typeof entry.stack === "string") &&
     (entry.userAgent === undefined || typeof entry.userAgent === "string")
   );
@@ -60,6 +84,7 @@ export function isGameLogEntry(value: unknown): value is GameLogEntry {
   return (
     isSetupTranscript(value) ||
     isReplayDecision(value) ||
-    isFrontendError(value)
+    isFrontendError(value) ||
+    isPauseOrResume(value)
   );
 }

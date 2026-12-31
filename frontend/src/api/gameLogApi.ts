@@ -1,10 +1,12 @@
-import type { ApiErrorResponse } from "../types/api";
 import type {
   GameLogEntry,
   GameLogUserSummary,
 } from "../types/gameLog";
 import { API_BASE_URL } from "./apiConfig";
+import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
+
+const MAX_KEEPALIVE_BODY_LENGTH = 20000;
 
 type GameLogResponse = {
   count: number;
@@ -15,29 +17,20 @@ type GameLogUsersResponse = {
   users: GameLogUserSummary[];
 };
 
-async function throwGameLogError(
-  response: Response,
-  fallbackMessage: string,
-): Promise<never> {
-  const errorData = (await response
-    .json()
-    .catch(() => null)) as ApiErrorResponse | null;
-
-  throw new Error(errorData?.error ?? fallbackMessage);
-}
-
 export async function appendGameLogEntry(
   entry: GameLogEntry,
 ): Promise<void> {
   const url = new URL("/api/dev/test-log", API_BASE_URL);
+  const body = JSON.stringify({ entry });
   const response = await apiFetch(url, {
-    body: JSON.stringify({ entry }),
+    body,
     headers: { "Content-Type": "application/json" },
+    keepalive: body.length < MAX_KEEPALIVE_BODY_LENGTH,
     method: "POST",
   });
 
   if (!response.ok) {
-    await throwGameLogError(response, "Saving the test log entry failed.");
+    throw await readApiError(response, "Saving the test log entry failed.");
   }
 }
 
@@ -46,7 +39,7 @@ export async function fetchGameLogUsers(): Promise<GameLogUserSummary[]> {
   const response = await apiFetch(url);
 
   if (!response.ok) {
-    await throwGameLogError(response, "Loading the test log users failed.");
+    throw await readApiError(response, "Loading the test log users failed.");
   }
 
   const data = (await response.json()) as GameLogUsersResponse;
@@ -68,7 +61,7 @@ export async function fetchGameLogForUser(
   const response = await apiFetch(url);
 
   if (!response.ok) {
-    await throwGameLogError(response, "Loading the test log failed.");
+    throw await readApiError(response, "Loading the test log failed.");
   }
 
   const data = (await response.json()) as GameLogResponse;
@@ -90,6 +83,6 @@ export async function deleteGameLogForUser(
   const response = await apiFetch(url, { method: "DELETE" });
 
   if (!response.ok) {
-    await throwGameLogError(response, "Clearing the test log failed.");
+    throw await readApiError(response, "Clearing the test log failed.");
   }
 }

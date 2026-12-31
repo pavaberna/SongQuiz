@@ -23,3 +23,9 @@ export type GameCommandResult =
 export type GameCommandResponse = {
   result: GameCommandResult;
 };
+
+export type GameEndReason =
+  | "stop_button"
+  | "home_button"
+  | "setup_stopped"
+  | "setup_failed";
