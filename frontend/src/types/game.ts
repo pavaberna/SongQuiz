@@ -27,7 +27,6 @@ export type PrepareGameSessionResponse =
   | {
       canContinue: boolean;
       enrichment?: SongEnrichmentResult;
-      /** Set when every source was tried and the game still cannot start. */
       failureReason?: ApiErrorCode;
       ready: false;
       readiness: SongListReadiness;

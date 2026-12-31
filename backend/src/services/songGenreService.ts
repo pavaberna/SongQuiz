@@ -74,7 +74,6 @@ export function getRequestedGenres(genreInput: string): string[] {
     )
     .filter((genre) => genre.length > 0);
 
-  // Every song must match all requested genres, so more than 3 leaves too few songs.
   return [...new Set(genres)].slice(0, MAX_REQUESTED_GENRES);
 }
 
@@ -87,7 +86,6 @@ export function matchesEveryRequestedGenre(
 
   return requestedGenres.every((requestedGenre) => {
     const normalizedRequestedGenre = normalizeGenre(requestedGenre);
-    // "Rap" also matches a "hip-hop" song: compare main genres too.
     const requestedMainGenres = mapGenreToMainGenres(requestedGenre) ?? [];
 
     return (

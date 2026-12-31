@@ -27,8 +27,6 @@ function isSetupTranscript(entry: Record<string, unknown>): boolean {
   );
 }
 
-// Answers are logged by the backend (submitAnswer), not posted here.
-
 function isReplayDecision(entry: Record<string, unknown>): boolean {
   return (
     entry.kind === "replay_decision" &&

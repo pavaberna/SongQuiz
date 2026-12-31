@@ -5,15 +5,8 @@ import {
   generateTextWithFallback,
 } from "./geminiClient";
 
-/**
- * Turns a spoken or typed artist request into the artist's real name, for
- * the artist game mode. Speech recognition often misspells names ("belga"
- * for "Bëlga", "bongor zenéi" for "Bongor"), so the name is checked first.
- */
 export type ArtistInterpretation = {
-  /** The artist's name as it appears on releases, e.g. "Bëlga". */
   artist: string;
-  /** ISO 3166-1 alpha-2 country of the artist, e.g. "HU". */
   originCountry: string | null;
 };
 
@@ -35,8 +28,6 @@ export async function interpretArtistRequest(
     return cache.get(cacheKey) ?? null;
   }
 
-  // Knowledge first; web search only for artists the model does not know,
-  // since every search query is billed.
   const interpretation =
     (await askForArtist(trimmedRequest, false)) ??
     (await askForArtist(trimmedRequest, true));

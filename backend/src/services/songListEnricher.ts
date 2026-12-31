@@ -36,7 +36,6 @@ export type EnrichSongsResult = {
     title: string;
     error: string;
   }[];
-  /** Per-song outcome, for the game log. */
   results: YoutubeLookupLogResult[];
 };
 
@@ -190,7 +189,6 @@ export async function enrichSongsWithYoutubeData(
     );
 
     for (const attempt of attempts) {
-      // The video can reveal a recently played song under another spelling.
       if (
         attempt.success &&
         songHistory.some((historySong) =>

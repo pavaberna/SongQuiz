@@ -15,12 +15,6 @@ export type SongListRefillResult = {
   source: SongListRefillSource;
 };
 
-/**
- * Asks Gemini for new songs when too few of the current list had a playable
- * YouTube video. Songs already in the list or recently played are excluded.
- * The attempt is counted even if generation fails, so preparation moves on
- * to the next source instead of looping.
- */
 export async function refillCurrentSongList(
   source: SongListRefillSource,
 ): Promise<SongListRefillResult> {

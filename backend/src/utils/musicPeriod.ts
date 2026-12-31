@@ -1,4 +1,3 @@
-/** Year range of a music period: "1990s" is 1990-1999, "1995" is 1995, "mixed" is open. */
 export function getYearRange(musicPeriod: string): {
   minimumYear?: number;
   maximumYear?: number;

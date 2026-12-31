@@ -7,11 +7,6 @@ const NUMBER_FIELDS = [
   "audioBytes",
 ] as const;
 
-/**
- * The recording facts the browser sends with an answer (JSON string in a
- * multipart field or an object in a JSON body). Invalid input is dropped:
- * this is log data only and must never fail an answer.
- */
 export function parseRecordingInfo(raw: unknown): AnswerRecordingInfo | undefined {
   let value: unknown = raw;
 

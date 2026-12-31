@@ -1,11 +1,3 @@
-/**
- * Read-only audit of the Track table. Writes a Markdown report (for reading)
- * and a JSON report (full data, input for a later fix script) to
- * runtime/reports/. Changes nothing in the database.
- *
- * Local:      npx ts-node --transpile-only src/scripts/auditTracks.ts
- * Production: docker compose -f docker-compose.prod.yml exec backend node dist/scripts/auditTracks.js
- */
 import "dotenv/config";
 
 import { mkdir, writeFile } from "fs/promises";
@@ -32,7 +24,6 @@ const LOW_VIEW_COUNT = 10_000;
 const MIN_VALID_YEAR = 1900;
 const CURRENT_YEAR = new Date().getFullYear();
 
-// Words that usually mean the video is not the original studio recording.
 const versionWords = [
   "cover",
   "karaoke",
@@ -51,7 +42,6 @@ const versionWords = [
   "medley",
 ];
 
-// YouTube title leftovers that should not be part of a song title.
 const youtubeLeftoverWords = [
   "official",
   "video",
@@ -159,7 +149,6 @@ function countGenres(tracks: AuditTrack[]): GenreCount[] {
     .sort((first, second) => second.count - first.count);
 }
 
-/** Spellings of the same genre: "Hip-Hop", "hip hop", "hiphop". */
 function findGenreVariants(genreCounts: GenreCount[]): GenreVariantGroup[] {
   const groups = new Map<string, GenreCount[]>();
 

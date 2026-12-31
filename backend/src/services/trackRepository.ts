@@ -55,8 +55,6 @@ export async function saveTrackToCache(song: StoredSong): Promise<Track> {
 
   const viewCount =
     typeof song.viewCount === "number" ? BigInt(song.viewCount) : undefined;
-  // Only main genres go into the database; unknown tags (e.g. misheard voice
-  // input) are dropped here.
   const genres = mapToMainGenres(song.genres);
   const originCountry = song.originCountry ?? undefined;
 

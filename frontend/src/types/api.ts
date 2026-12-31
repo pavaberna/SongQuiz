@@ -1,7 +1,3 @@
-/**
- * Why a request failed. The backend sends the first ones (backend/src/utils/appError.ts);
- * server_unavailable and network are decided in the browser.
- */
 export type ApiErrorCode =
   | "gemini_quota"
   | "gemini_overloaded"

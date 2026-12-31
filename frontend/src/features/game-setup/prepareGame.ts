@@ -3,8 +3,6 @@ import { prepareGameSession } from "../../api/gameApi";
 import type { PreparedGameSession } from "../../types/game";
 
 const ENRICHMENT_LIMIT = 10;
-// Safety cap: the backend runs a bounded number of steps (YouTube lookups,
-// two Gemini refills, the database), so this is only hit by a bug.
 const MAX_PREPARATION_STEPS = 20;
 
 export async function prepareGame(

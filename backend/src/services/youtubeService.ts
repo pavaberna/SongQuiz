@@ -96,9 +96,6 @@ function getGoogleErrorTexts(error: unknown): string[] {
   ];
 }
 
-// The daily search quota used to come back as 403 quotaExceeded; since
-// December 2026 Google answers 429 rateLimitExceeded with "Search Queries per
-// day" in the message. Both, and per-minute limits, send the search to youtube-sr.
 function isGoogleQuotaExceededError(error: unknown): boolean {
   const googleError = error as GoogleApiError;
   const status = googleError.response?.status ?? googleError.code;
@@ -112,7 +109,6 @@ function isGoogleQuotaExceededError(error: unknown): boolean {
   );
 }
 
-/** A daily limit (not a per-minute one): skip the API until the reset. */
 function isGoogleDailyQuotaError(error: unknown): boolean {
   const reasons =
     (error as GoogleApiError).response?.data?.error?.errors?.map(
@@ -170,7 +166,6 @@ export async function findYoutubeVideoForSong(
   }
 }
 
-/** The youtube-sr search itself failed (blocked, network), not just no match. */
 class FallbackSearchUnavailableError extends Error {
   constructor(cause: unknown) {
     super(
@@ -180,11 +175,6 @@ class FallbackSearchUnavailableError extends Error {
   }
 }
 
-// The quota error reaches callers (and sends preparation to the database
-// fallback) only when the fallback search cannot run at all. A fallback
-// search that ran but found no matching video is an ordinary miss for this
-// song: before 2026-12-22 it also counted as quota, which skipped every
-// Gemini refill and failed games whenever the API quota was used up.
 async function findYoutubeVideoOrQuotaError(
   params: FindYoutubeVideoParams,
   query: string,
@@ -286,16 +276,9 @@ async function findYoutubeVideoUsingOfficialApi(
   return selectMatchingVideo(params, videoMatches, query);
 }
 
-// A request that never got an answer from YouTube: youtube-sr cannot be used.
 const FALLBACK_NETWORK_ERROR =
   /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|socket|network|status code|\b(403|429|5\d\d)\b|captcha/i;
 
-/**
- * youtube-sr search. Its parser sometimes throws on one odd result page
- * ("Cannot read properties of undefined (reading 'browseId')"): that query is
- * retried without "official audio" and, failing again, is an ordinary miss.
- * Only a network or HTTP failure means youtube-sr is unavailable.
- */
 async function searchWithYoutubeSr(
   params: FindYoutubeVideoParams,
   query: string,

@@ -3,7 +3,6 @@ import type { GameMode, HungarianSongMode } from "./settings";
 
 export type GenerateSongRequest = {
   mode: GameMode;
-  /** Artist mode: the artist's real name from interpretArtist. */
   artist?: string;
   decade: string;
   genre: string;

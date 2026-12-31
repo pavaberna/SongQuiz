@@ -43,7 +43,6 @@ function normalizeWords(transcript: string): string[] {
     .filter(Boolean);
 }
 
-/** Spoken yes or no; null when neither is clear. "No" wins over "yes". */
 export function parseYesNo(transcript: string): "yes" | "no" | null {
   const words = normalizeWords(transcript);
 

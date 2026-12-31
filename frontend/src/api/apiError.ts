@@ -18,7 +18,6 @@ export class ApiError extends Error {
 
 const UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
 
-/** The error of a failed response, with the backend's code when it sent one. */
 export async function readApiError(
   response: Response,
   fallbackMessage: string,

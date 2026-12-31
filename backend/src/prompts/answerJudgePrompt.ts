@@ -2,7 +2,6 @@ type BuildAnswerJudgePromptParams = {
   playerAnswer: string;
   correctArtist: string;
   correctTitle: string;
-  /** Artist mode: the player only says the title. */
   titleOnly?: boolean;
 };
 
@@ -21,7 +20,7 @@ INPUT DATA:
 ${
   params.titleOnly
     ? `
-ARTIST MODE: The artist is already known to the player, who only has to say the song title. Judge the title only. Ignore the artist completely: set "artistCorrect" and "fullArtistMatch" to false, and do not mention the artist in the reason.
+ARTIST MODE: The artist is already known to the player, who only has to say the song title. Judge the title only. Ignore the artist completely: set "artistCorrect" and "fullArtistMatch" to false, leave "artistQuote" empty, and do not mention the artist in the reason.
 `
     : ""
 }
@@ -44,6 +43,11 @@ ORDER-INDEPENDENT EXAMPLES:
 - Correct Artist: "Shakira", Correct Title: "Whenever, Wherever", Player's Answer: "Whenever Wherever, Shakira" -> artistCorrect=true, titleCorrect=true, fullArtistMatch=true, fullTitleMatch=true.
 - Correct Artist: "Crystal", Correct Title: "Itt megtalalsz", Player's Answer: "Azahriah, Kriszta" -> artistCorrect=true because "Kriszta" is a plausible Hungarian phonetic transcription of "Crystal"; titleCorrect=false. The position of "Kriszta" must not cause it to be judged as a title.
 
+QUOTES:
+- Fill in "artistQuote" and "titleQuote" before deciding. Each one is the part of the Player's Answer that sounds like the artist or the title.
+- Copy the words character by character from the Player's Answer, including misheard spelling. Never correct them and never copy them from the Correct Artist or Correct Title. Example: Player's Answer "Kriszta, itt megtalalsz", Correct Artist "Crystal" -> artistQuote="Kriszta".
+- If no part of the Player's Answer sounds like the artist or the title, use an empty string for that quote and set its booleans to false.
+- Words that only say the player does not know or passes ("nem tudom", "passz", "skip") are never a quote.
 
 BOOLEAN MATCHING DEFINITIONS:
 - "artistCorrect": Set to true if the player correctly named or phonetically attempted the artist name.
@@ -60,6 +64,8 @@ Return ONLY a valid JSON object. Do NOT wrap the response in markdown code block
 
 Exact required JSON structure:
 {
+  "artistQuote": string,
+  "titleQuote": string,
   "artistCorrect": boolean,
   "titleCorrect": boolean,
   "fullArtistMatch": boolean,

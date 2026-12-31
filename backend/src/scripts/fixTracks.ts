@@ -1,23 +1,3 @@
-/**
- * Cleans the Track table:
- * - maps every genre tag to the main genres in config/genres.ts (known aliases
- *   by rule, the rest classified once by Gemini). Tags that are not genres
- *   (misheard voice requests like "rapésput", "tiktok", names) are dropped,
- *   and the tracks that carried them get their genres from Gemini per song,
- * - fills originCountry (country of the main artist) with Gemini,
- * - fills missing view counts from the YouTube Data API,
- * - merges exact and loose duplicates (keeps the most viewed video),
- * - deletes tracks whose YouTube video no longer exists, and the ids given
- *   with --delete-ids=1,2,3 (picked by hand from the report).
- *
- * Default is a dry run: nothing is written to the database, a Markdown report
- * goes to runtime/reports/. Gemini and YouTube results are cached in
- * runtime/reports/track-fix-cache.json, so the --apply run does exactly what
- * the dry-run report showed. Delete the cache to classify again.
- *
- * Local:      npx ts-node --transpile-only src/scripts/fixTracks.ts [--delete-ids=1,2] [--apply]
- * Production: docker compose -f docker-compose.prod.yml exec backend node dist/scripts/fixTracks.js [--delete-ids=1,2] [--apply]
- */
 import "dotenv/config";
 
 import { mkdir, readFile, writeFile } from "fs/promises";
@@ -66,13 +46,9 @@ const cachePath = path.join(reportDir, "track-fix-cache.json");
 type TagClassification = { isGenre: boolean; mainGenres: MainGenre[] };
 
 type FixCache = {
-  /** Genre key -> classification, for tags not covered by GENRE_ALIASES. */
   genreMap: Record<string, TagClassification>;
-  /** Exact artist string -> ISO country code, or null if unknown. */
   countries: Record<string, string | null>;
-  /** Track id -> main genres, for tracks left without any genre. */
   trackGenres: Record<string, MainGenre[]>;
-  /** YouTube id -> view count, for tracks that had none. */
   viewCounts: Record<string, number | null>;
 };
 
@@ -104,7 +80,6 @@ async function readCache(): Promise<FixCache> {
       ...(JSON.parse(await readFile(cachePath, "utf-8")) as Partial<FixCache>),
     };
 
-    // Older cache format stored plain arrays; classify those tags again.
     for (const [key, value] of Object.entries(cache.genreMap)) {
       if (Array.isArray(value)) {
         delete cache.genreMap[key];
@@ -370,7 +345,6 @@ function isJunkTag(
   return GENRE_ALIASES[key] === undefined && genreMap[key]?.isGenre === false;
 }
 
-/** Main genres for one track, most supported first, at most three. */
 function mapTrackGenres(
   track: AuditTrack,
   genreMap: Record<string, TagClassification>,
@@ -399,7 +373,6 @@ function isPlayable(track: AuditTrack): boolean {
   );
 }
 
-/** Keeps the most viewed playable video; merges genres into it. */
 function planDuplicates(
   plannedTracks: Map<number, PlannedTrack>,
   tracks: AuditTrack[],
@@ -557,7 +530,6 @@ async function main(): Promise<void> {
   const cache = await readCache();
   await mkdir(reportDir, { recursive: true });
 
-  // 1. Genre tags not covered by the alias rules: classify once with Gemini.
   const tagCounts = new Map<string, { genre: string; count: number; examples: string[] }>();
   for (const track of tracks) {
     for (const genre of new Set(track.genres)) {
@@ -583,8 +555,6 @@ async function main(): Promise<void> {
     );
   }
 
-  // 2. Map every track. Tracks that carried a non-genre tag, or ended up with
-  // no genre, are classified per song by Gemini instead.
   const plannedTracks = new Map<number, PlannedTrack>();
   const songLevelTrackIds = new Set<number>();
   for (const track of tracks) {
@@ -620,7 +590,6 @@ async function main(): Promise<void> {
     }
   }
 
-  // 3. Country of the main artist.
   const artistsToClassify = new Map<string, { artist: string; songs: string[]; hungarianHint: boolean }>();
   for (const track of tracks) {
     if (track.originCountry || cache.countries[track.artist] !== undefined) {
@@ -648,7 +617,6 @@ async function main(): Promise<void> {
       planned.originCountry ?? cache.countries[planned.track.artist] ?? null;
   }
 
-  // 4. Missing view counts from YouTube.
   const missingViewIds = tracks
     .filter((track) => track.viewCount === null && cache.viewCounts[track.youtubeId] === undefined)
     .map((track) => track.youtubeId);
@@ -668,7 +636,6 @@ async function main(): Promise<void> {
 
   await writeFile(cachePath, JSON.stringify(cache, null, 2), "utf-8");
 
-  // 5. Deletions: videos YouTube no longer knows, and ids picked by hand.
   const deletions: DeletionPlan[] = [];
   for (const track of tracks) {
     if (MANUAL_DELETE_IDS.has(track.id)) {
@@ -688,7 +655,6 @@ async function main(): Promise<void> {
   }
   const deletedIds = new Set(deletions.map((deletion) => deletion.track.id));
 
-  // 6. Duplicates among the tracks that stay.
   const duplicatePlans = planDuplicates(
     plannedTracks,
     tracks.filter((track) => !deletedIds.has(track.id)),
@@ -736,7 +702,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  // 7. Write: updates first, then deletes, in one transaction.
   const updates = [...plannedTracks.values()]
     .filter((planned) => !removeIds.includes(planned.track.id))
     .map((planned) =>

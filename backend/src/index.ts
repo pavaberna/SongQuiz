@@ -441,7 +441,6 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
   }
 });
 
-/** Artist mode: the artist's real name for a spoken or typed request, or null. */
 app.post("/api/dev/interpret-artist", async (req, res) => {
   try {
     const request =
@@ -797,7 +796,6 @@ app.post(
         text,
         {
           buffer: file.buffer,
-          // Browsers may append codec parameters, e.g. "audio/webm;codecs=opus".
           mimeType: file.mimetype.split(";")[0].trim(),
         },
         {

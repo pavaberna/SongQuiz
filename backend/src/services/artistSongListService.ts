@@ -24,16 +24,10 @@ import { shuffleSongs } from "./songDiversityService";
 import { getUniqueSongs, songsHaveSameIdentity } from "./songHistoryStore";
 import { readCurrentSongList, saveCurrentSongListFile } from "./songListStore";
 
-/** Below this many songs per player the artist mode does not start. */
 export const MIN_ARTIST_SONGS_PER_PLAYER = 2;
 
 const TIER_ORDER: SongPopularityTier[] = ["mainstream", "familiar", "discovery"];
 
-/**
- * First song list of an artist game: songs the player has not heard yet
- * from the artist's catalog, hits and lesser-known songs mixed. Songs that
- * already have a video in the Track table get it right away.
- */
 export async function generateArtistSongList(
   request: GenerateSongListParams,
 ): Promise<CurrentSongListFile> {
@@ -77,10 +71,6 @@ export async function generateArtistSongList(
   return songList;
 }
 
-/**
- * More catalog songs when too few had a playable video. Returns how many
- * were added; 0 means the catalog has nothing left to try.
- */
 export async function refillArtistSongList(): Promise<number> {
   const songList = await readCurrentSongList();
   const artist = songList.request.artist;
@@ -119,7 +109,6 @@ export async function refillArtistSongList(): Promise<number> {
   return newSongs.length;
 }
 
-/** Songs of the artist in the Track table that the catalog did not have. */
 export async function addArtistDatabaseSongs(): Promise<StoredSong[]> {
   const songList = await readCurrentSongList();
   const artist = songList.request.artist;
@@ -140,11 +129,6 @@ export async function addArtistDatabaseSongs(): Promise<StoredSong[]> {
   return newSongs;
 }
 
-/**
- * Every source was tried and the artist still has too few playable songs:
- * share the songs found equally between the players and drop the rest.
- * Throws when fewer than MIN_ARTIST_SONGS_PER_PLAYER songs per player remain.
- */
 export async function shrinkArtistSongListToPlayable(): Promise<void> {
   const songList = await readCurrentSongList();
   const players = songList.request.players;
@@ -169,11 +153,6 @@ export async function shrinkArtistSongListToPlayable(): Promise<void> {
   );
 }
 
-/**
- * Next catalog songs for a game: unplayed songs first, hits and lesser-known
- * songs interleaved. When the unplayed songs run out, the player's list of
- * played songs starts over.
- */
 async function pickCatalogSongs(
   artist: string,
   catalog: GeneratedSong[],
@@ -222,7 +201,6 @@ function interleaveTiers(songs: GeneratedSong[]): GeneratedSong[] {
   return interleaved;
 }
 
-/** Copies the YouTube video of songs already in the Track table. */
 async function attachKnownVideos(
   artist: string,
   songs: GeneratedSong[],
@@ -245,10 +223,6 @@ async function attachKnownVideos(
   });
 }
 
-/**
- * Tracks credited to the artist. Compared in code so accents and case
- * ("Belga" / "Bëlga") do not matter; the table has only a few thousand rows.
- */
 async function findArtistTracks(artist: string): Promise<StoredSong[]> {
   const artistText = normalizeText(artist);
   const tracks = await prisma.track.findMany();

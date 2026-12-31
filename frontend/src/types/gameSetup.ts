@@ -26,7 +26,6 @@ export type ManualSetupValues = {
   decade: string;
   genre: string;
   players: number;
-  /** Artist mode only: the artist as typed. */
   artist?: string;
 };
 
@@ -47,7 +46,6 @@ export type GameSetupProps = {
   players: number | null;
   decade: string | null;
   genre: string | null;
-  /** Artist mode: the artist the game plays. */
   artist: string | null;
   settings: GameSettings;
 };
@@ -56,7 +54,6 @@ export type AskAndTranscribeOptions = {
   language: GameLanguage;
   onStatusChange: (status: GameSetupStatus) => void;
   signal?: AbortSignal;
-  /** A fixed line by key, or a line with parameters such as the artist name. */
   voiceLineKey: StaticVoiceLineKey | VoiceInstruction;
   transcriptionContext: SetupTranscriptionContext;
 };

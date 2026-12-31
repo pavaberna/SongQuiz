@@ -7,9 +7,7 @@ import type {
 import { playSoundEffectSafely } from "../services/soundEffectPlayer";
 
 const AUDIO_MIME_TYPE = "audio/webm";
-/** Block size of one level reading: the analyser default the threshold was tuned for. */
 const LEVEL_BLOCK_SAMPLES = 2048;
-/** Largest analyser buffer the Web Audio API allows. */
 const MAX_ANALYSER_SAMPLES = 32768;
 const AUDIO_MONITOR_INTERVAL_MS = 50;
 let recordingAudioContext: AudioContext | null = null;
@@ -46,22 +44,12 @@ function assertRecordingSupported(): void {
   }
 }
 
-/**
- * Opens the microphone ahead of time, so a recording can start instantly
- * (and the browser's automatic gain control has already settled).
- * The caller owns the stream and must stop its tracks when done.
- */
 export async function openMicrophone(): Promise<MediaStream> {
   assertRecordingSupported();
 
   return navigator.mediaDevices.getUserMedia({ audio: true });
 }
 
-/**
- * Asks for microphone permission (and closes the microphone right away).
- * Called from the start button, so the permission prompt never appears in
- * the middle of a game. Failures are left to the first real recording.
- */
 export async function requestMicrophonePermission(): Promise<void> {
   try {
     const stream = await openMicrophone();
@@ -116,9 +104,6 @@ export async function recordAudio(
   });
 
   const chunks: Blob[] = [];
-  // Recording starts before the "microphone on" sound: a player who answers
-  // as soon as the music stops used to lose the first words (2026-12-22:
-  // "Until It's Gone" reached both transcribers as "Dán").
   const recorder = new MediaRecorder(stream, {
     mimeType: AUDIO_MIME_TYPE,
   });
@@ -140,8 +125,6 @@ export async function recordAudio(
     const audioContext = getRecordingAudioContext();
     const source = audioContext.createMediaStreamSource(stream);
     const analyser = audioContext.createAnalyser();
-    // A long buffer (about 0.7 s), so a check also covers the audio since the
-    // previous one when a background tab wakes the timer only once a second.
     analyser.fftSize = MAX_ANALYSER_SAMPLES;
     const audioSamples = new Uint8Array(analyser.fftSize);
 
@@ -178,11 +161,6 @@ export async function recordAudio(
         analyser.disconnect();
       }
 
-      /**
-       * Loudest short block in the audio since the previous check, so the
-       * level means the same with frequent checks (visible tab) and with
-       * one check a second (background tab).
-       */
       function getCurrentAudioLevel(millisecondsSinceLastCheck: number): number {
         analyser.getByteTimeDomainData(audioSamples);
 
@@ -298,8 +276,6 @@ export async function recordAudio(
         { once: true },
       );
 
-      // A timer, not requestAnimationFrame: animation frames stop entirely in
-      // a background tab, timers only slow down to about one a second.
       monitorIntervalId = window.setInterval(
         monitorAudio,
         AUDIO_MONITOR_INTERVAL_MS,
@@ -315,7 +291,6 @@ export async function recordAudio(
       }
     });
   } finally {
-    // Cancelled during the "microphone on" sound: the recorder is still on.
     if (recorder.state !== "inactive") {
       recorder.stop();
     }

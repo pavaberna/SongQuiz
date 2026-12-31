@@ -1,9 +1,3 @@
-// Blind listening: the model is given neither the correct answer nor the
-// transcript. With the correct answer in the prompt it "heard" it in unrelated
-// speech (2026-12-22: "Ismered-e valaki?" judged as "Republic, Szállj el
-// kismadár"); with the transcript it repeated the transcript's mistakes.
-// What it writes down is judged by the text judge like a transcript.
-
 export function buildAnswerAudioListenPrompt(): string {
   return `
 The attached audio clip is a player's spoken answer in a music quiz: usually an artist name and a song title, in Hungarian or English, often with a Hungarian accent.

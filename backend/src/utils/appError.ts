@@ -1,9 +1,5 @@
 import type { Response } from "express";
 
-/**
- * Error codes the frontend turns into Hungarian or English messages.
- * Keep in step with frontend/src/types/api.ts.
- */
 export type AppErrorCode =
   | "gemini_quota"
   | "gemini_overloaded"
@@ -18,7 +14,6 @@ export type AppErrorCode =
 
 export class AppError extends Error {
   code: AppErrorCode;
-  /** Optional values for the message, e.g. the artist's name. */
   params?: Record<string, string | number>;
 
   constructor(
@@ -62,7 +57,6 @@ function getStatus(error: unknown): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-/** Why a Gemini call failed, as an error code. */
 export function classifyGeminiError(error: unknown): AppErrorCode {
   if (error instanceof AppError) {
     return error.code;
@@ -103,7 +97,6 @@ export function classifyGeminiError(error: unknown): AppErrorCode {
   return "gemini_error";
 }
 
-/** Wraps a failed Gemini call so the route can send its code. */
 export function toGeminiError(error: unknown): AppError {
   if (error instanceof AppError) {
     return error;
@@ -114,7 +107,6 @@ export function toGeminiError(error: unknown): AppError {
   return new AppError(classifyGeminiError(error), `Gemini: ${message.slice(0, 500)}`);
 }
 
-/** Sends a 500 response with the error's code (server_error when unknown). */
 export function sendServerError(res: Response, error: unknown): void {
   const message = error instanceof Error ? error.message : "Unknown error";
   const code = error instanceof AppError ? error.code : "server_error";

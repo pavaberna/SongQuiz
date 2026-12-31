@@ -14,7 +14,6 @@ export function createAnswerVoiceInstruction(
   let key: VoiceLineKey;
 
   if (result.session.mode === "artist") {
-    // Artist mode asks for the title only: the reveal names the title only.
     key = titleCorrect && !result.skipped ? "answer_perfect" : "answer_title_miss";
   } else if (result.skipped) {
     key = "answer_skipped";

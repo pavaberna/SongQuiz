@@ -1,7 +1,5 @@
 import type { SetupTranscriptionContext } from "./gameSetup";
 
-// Entries the frontend posts. Answers, song preparation and game events are
-// logged by the backend.
 export type GameLogEntry =
   | {
       accepted: boolean;
@@ -9,7 +7,6 @@ export type GameLogEntry =
       kind: "setup_transcript";
       context: SetupTranscriptionContext;
       transcript: string;
-      /** What the parser read from the transcript; null when rejected. */
       parsedValue: number | string | null;
     }
   | {

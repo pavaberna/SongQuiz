@@ -1,10 +1,5 @@
 export type ParsedReplayDecision = "replay" | "end" | null;
 
-/**
- * Normalizes a spoken answer into comparable tokens:
- * lowercase, no accents, no punctuation, and repeated letters collapsed
- * ("Igeeen!" -> "igen", "Nééém..." -> "nem", "Naná" -> "nana").
- */
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
@@ -16,9 +11,6 @@ function tokenize(text: string): string[] {
     .map((token) => token.replace(/(\p{L})\1+/gu, "$1"));
 }
 
-// Words are written in normalized form (no accents, no doubled letters).
-
-/** Clear "yes" answers. */
 const strongPositiveWords = new Set([
   "igen",
   "ige",
@@ -36,7 +28,6 @@ const strongPositiveWords = new Set([
   "sure",
 ]);
 
-/** Words that mean "yes" only when no negation is present ("nem szeretnénk"). */
 const weakPositiveWords = new Set([
   "jo",
   "oke",
@@ -83,7 +74,6 @@ export function parseReplayDecision(rawAnswer: string): ParsedReplayDecision {
   const hasNegative = tokens.some((token) => negativeWords.has(token));
 
   if (hasStrongPositive && hasNegative) {
-    // "Igen... nem" is ambiguous: ask again instead of guessing.
     return null;
   }
 

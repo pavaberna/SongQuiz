@@ -11,7 +11,6 @@ import type { GameLanguage } from "../../types/language";
 import type { ReplayDecisionResponse } from "../../types/replay";
 import { saveGameLogEntry } from "../../services/gameLogStore";
 
-/** Ignores the speaker's echo right after the question ends. */
 const QUESTION_ECHO_GUARD_MS = 300;
 
 function logFailedReplayDecision(transcript: string): void {
@@ -24,20 +23,11 @@ function logFailedReplayDecision(transcript: string): void {
   });
 }
 
-/**
- * Asks "Would you like a new game?" and listens for the answer.
- *
- * A yes/no answer usually comes right after the question, so the microphone
- * is opened while the question is still playing and the recording starts the
- * moment it ends. The long "microphone on" sound is skipped here, otherwise a
- * quick "igen" would be lost before the recording began.
- */
 export async function listenForReplayDecision(
   language: GameLanguage,
   signal?: AbortSignal,
 ): Promise<ReplayDecisionResponse> {
   const microphonePromise = openMicrophone();
-  // Avoid an unhandled rejection while the question is still playing.
   microphonePromise.catch(() => undefined);
 
   try {
@@ -76,7 +66,6 @@ export async function listenForReplayDecision(
         if (signal?.aborted) {
           throw error;
         }
-        // The backend already logged this transcript; API errors are logged too.
       }
     }
   } finally {

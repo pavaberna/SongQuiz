@@ -1,8 +1,3 @@
-/**
- * Main genres used in the Track table and, later, in the game's genre choice.
- * Only categories that Spotify or YouTube also use as main genres; niche
- * subgenres map to one or two of these.
- */
 export const MAIN_GENRES = [
   "pop",
   "rock",
@@ -29,10 +24,8 @@ export const MAIN_GENRES = [
 
 export type MainGenre = (typeof MAIN_GENRES)[number];
 
-/** Genres that only exist as Hungarian music. */
 export const HUNGARIAN_ONLY_GENRES: MainGenre[] = ["mulatós", "magyar nóta"];
 
-/** Lowercase, no accents, letters and digits only: "Hip-Hop" -> "hiphop". */
 export function getGenreKey(genre: string): string {
   return genre
     .toLowerCase()
@@ -41,12 +34,7 @@ export function getGenreKey(genre: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
-/**
- * Known spellings and subgenres, by genre key. Anything not listed here is
- * classified once by Gemini in the track fix script.
- */
 export const GENRE_ALIASES: Record<string, MainGenre[]> = {
-  // Main genres and spellings
   ...Object.fromEntries(MAIN_GENRES.map((genre) => [getGenreKey(genre), [genre]])),
   rap: ["hip-hop"],
   rnb: ["r&b"],
@@ -59,7 +47,6 @@ export const GENRE_ALIASES: Record<string, MainGenre[]> = {
   alternative: ["indie"],
   alternativ: ["indie"],
 
-  // Pop
   dancepop: ["pop", "dance"],
   synthpop: ["pop", "electronic"],
   electropop: ["pop", "electronic"],
@@ -92,7 +79,6 @@ export const GENRE_ALIASES: Record<string, MainGenre[]> = {
   schlager: ["pop"],
   chanson: ["pop"],
 
-  // Rock
   alternativerock: ["rock", "indie"],
   hardrock: ["rock"],
   indierock: ["indie", "rock"],
@@ -126,7 +112,6 @@ export const GENRE_ALIASES: Record<string, MainGenre[]> = {
   newwave: ["rock", "pop"],
   beat: ["rock"],
 
-  // Metal and punk
   heavymetal: ["metal"],
   numetal: ["metal", "hip-hop"],
   rapmetal: ["metal", "hip-hop"],
@@ -139,7 +124,6 @@ export const GENRE_ALIASES: Record<string, MainGenre[]> = {
   celticpunk: ["punk", "folk"],
   dancepunk: ["punk", "dance"],
 
-  // Hip-hop
   trap: ["hip-hop"],
   drill: ["hip-hop"],
   gangstarap: ["hip-hop"],
@@ -164,11 +148,9 @@ export const GENRE_ALIASES: Record<string, MainGenre[]> = {
   glitchhop: ["electronic", "hip-hop"],
   triphop: ["electronic", "hip-hop"],
 
-  // R&B
   alternativernb: ["r&b", "indie"],
   motown: ["r&b"],
 
-  // Dance (house side) and electronic (techno side)
   house: ["dance"],
   deephouse: ["dance"],
   frenchhouse: ["dance"],
@@ -194,7 +176,6 @@ export const GENRE_ALIASES: Record<string, MainGenre[]> = {
   bigbeat: ["electronic"],
   experimental: ["electronic"],
 
-  // Latin, reggae, folk, jazz, others
   reggaeton: ["latin"],
   salsa: ["latin"],
   bachata: ["latin"],
@@ -216,12 +197,10 @@ export const GENRE_ALIASES: Record<string, MainGenre[]> = {
   mulatos: ["mulatós"],
 };
 
-/** Main genres for one tag, or null when the tag is unknown. */
 export function mapGenreToMainGenres(genre: string): MainGenre[] | null {
   return GENRE_ALIASES[getGenreKey(genre)] ?? null;
 }
 
-/** Main genres for a song's tags, most supported first; unknown tags are dropped. */
 export function mapToMainGenres(genres: string[], limit = 3): MainGenre[] {
   const scores = new Map<MainGenre, number>();
 

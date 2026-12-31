@@ -62,11 +62,6 @@ function getEchoWords(text: string): string[] {
     .filter(Boolean);
 }
 
-/**
- * On silence or noise the model writes back its prompt, whole or in part
- * (tested 2026-12-22). Every prompt starts with "Song Quiz", and a real
- * answer never repeats six prompt words in a row.
- */
 export function isPromptEcho(transcript: string, prompt: string): boolean {
   const transcriptWords = getEchoWords(transcript);
 

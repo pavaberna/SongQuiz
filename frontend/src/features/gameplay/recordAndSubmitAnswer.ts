@@ -11,7 +11,6 @@ import {
 import type { SubmitAudioAnswerResponse } from "../../types/answer";
 import type { AnswerRecordingInfo } from "../../types/audio";
 
-/** Short device description for the game log, e.g. "touch Android Chrome". */
 function describeDevice(): string {
   const userAgent = navigator.userAgent;
   const os = /Android/i.test(userAgent)
@@ -43,10 +42,6 @@ function describeDevice(): string {
   return `${input} ${os} ${browser}`;
 }
 
-/**
- * Records the answer and sends it. A microphone opened before the clip ended
- * can be passed in (the caller closes it); otherwise one is opened here.
- */
 export async function recordAndSubmitAnswer(
   signal?: AbortSignal,
   stream?: MediaStream,

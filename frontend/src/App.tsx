@@ -65,7 +65,6 @@ class GameSetupError extends Error {
     super(cause instanceof Error ? cause.message : "Unknown error.");
     this.name = "GameSetupError";
     this.stage = stage;
-    // fetch() rejects with a TypeError when the server cannot be reached.
     this.code =
       cause instanceof ApiError
         ? cause.code
@@ -175,7 +174,6 @@ const errorReasonMessages: Record<
   },
 };
 
-/** Codes whose message alone does not say enough: the raw error is shown too. */
 const CODES_WITH_DETAILS = new Set<ApiErrorCode>([
   "server_error",
   "gemini_error",
@@ -303,10 +301,6 @@ function App() {
     setStartError(getSetupErrorMessage(error, errorLanguage));
   }
 
-  /**
-   * Artist mode: the artist's real name. Typed names (button control) are
-   * looked up once; spoken names are looked up, then confirmed by voice.
-   */
   async function askForArtist(
     isRestart: boolean,
     signal: AbortSignal,
@@ -547,8 +541,6 @@ function App() {
   }
 
   async function handleManualStart(values: ManualSetupValues) {
-    // Button control: ask for the microphone now, on the button press, so no
-    // permission prompt appears in the middle of the game.
     void requestMicrophonePermission();
     await runNewGameSetup(async (signal) => {
       setPlayers(values.players);
@@ -608,7 +600,6 @@ function App() {
 
   async function handleReplay(setup: ReplaySetup) {
     if (settings.manualSetup) {
-      // Button control: go back to the setup form, keeping the player count.
       isStartingNewGameRef.current = true;
       handleGameEnd();
       setLanguage(setup.language);

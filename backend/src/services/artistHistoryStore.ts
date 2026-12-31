@@ -4,11 +4,6 @@ import path from "path";
 import { getCurrentUserStorageKey } from "../lib/requestContext";
 import { getCoreTitle } from "../utils/trackIdentity";
 
-/**
- * Per user and artist: the titles already played in the artist mode. Games
- * take songs the player has not heard yet, and the list starts over only
- * when every song of the artist has been played.
- */
 type ArtistHistoryFile = {
   updatedAt: string;
   artists: Record<string, { playedTitles: string[] }>;
@@ -80,7 +75,6 @@ export async function addPlayedArtistTitle(
   }
 }
 
-/** Every song of the artist was played: start over. */
 export async function resetPlayedArtistTitles(artistKey: string): Promise<void> {
   const history = await readArtistHistory();
 

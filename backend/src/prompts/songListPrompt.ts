@@ -9,7 +9,6 @@ type BuildSongListPromptParams = GenerateSongListParams & {
   popularityTierCounts: PopularityTierCounts;
   requestedGenres: string[];
   variationId: string;
-  /** How the requested genre is understood (genreInterpretationService). */
   genreDescription?: string;
 };
 

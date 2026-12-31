@@ -98,7 +98,6 @@ function chipClassName(isSelected: boolean): string {
 }
 
 const GENRE_SEPARATOR = ", ";
-/** More genres at once leave too few songs, since every song must match all of them. */
 const MAX_GENRES = 3;
 
 function splitGenres(value: string): string[] {
@@ -114,7 +113,6 @@ function hasGenre(value: string, genre: string): boolean {
   );
 }
 
-/** Adds or removes one genre; "any genre" never mixes with real genres. */
 function toggleGenre(value: string, genre: string, anyGenre: string): string {
   if (genre === anyGenre) {
     return hasGenre(value, anyGenre) ? "" : anyGenre;

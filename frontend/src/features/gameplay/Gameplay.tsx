@@ -89,7 +89,6 @@ const textByLanguage = {
   },
 };
 
-// Phones and tablets: the primary input is a finger, not a mouse.
 function isTouchDevice(): boolean {
   return window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 }
@@ -161,9 +160,6 @@ export function Gameplay({
     }
 
     function handleVisibilityChange(): void {
-      // Phones and tablets stop YouTube and the microphone in a hidden page
-      // (app switch, call, locked screen), so the game must pause there.
-      // Desktop browsers keep both running, so a tab switch does not pause.
       if (document.visibilityState === "hidden" && isTouchDevice()) {
         handleInterruption();
       }
@@ -400,12 +396,9 @@ export function Gameplay({
         replayController.signal,
       );
       if (settings.manualSetup) {
-        // Button control: the question is not spoken, so nobody answers it by voice.
-        // The Yes/No buttons below the summary carry it in writing.
         return;
       }
 
-      // Asks the question itself, so the microphone can open while it plays.
       const replayResponse = await listenForReplayDecision(
         language,
         replayController.signal,

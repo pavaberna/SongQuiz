@@ -12,14 +12,17 @@ import {
 } from "../types/answer";
 
 import {
+  containsEveryRequiredWord,
+  normalizeAnswerWords,
+} from "../utils/answerWords";
+import { isQuotedFromAnswer } from "./answerEvidenceService";
+import {
   GEMINI_LIGHT_FALLBACK_MODEL,
   generateTextWithFallback,
 } from "./geminiClient";
 
-// Players wait for the verdict, so do not retry for long.
 const JUDGE_RETRY_DELAY_MS = 500;
 const JUDGE_MAX_TOTAL_MS = 8000;
-// The audio judge only runs after the text judge, so keep its budget tighter.
 const AUDIO_JUDGE_MAX_TOTAL_MS = 6000;
 
 export async function judgeSongAnswer(
@@ -42,7 +45,7 @@ export async function judgeSongAnswer(
     maxTotalMs: JUDGE_MAX_TOTAL_MS,
     retryDelayMs: JUDGE_RETRY_DELAY_MS,
     config: {
-      maxOutputTokens: 150,
+      maxOutputTokens: 300,
       responseJsonSchema: answerJudgeResponseSchema,
       responseMimeType: "application/json",
       thinkingConfig: {
@@ -51,19 +54,13 @@ export async function judgeSongAnswer(
     },
   });
   const durationMs = Math.round(performance.now() - startedAt);
-  const result = parseJudgeResponse(response.text, "gemini_text");
+  const result = parseJudgeResponse(response.text, params);
 
   console.info(`[timing] answer judge total=${durationMs}ms source=gemini`);
 
   return { ...result, model: response.model, durationMs };
 }
 
-/**
- * Second opinion from the recorded audio. Used when the transcript may have
- * dropped or misheard words. The correct answer is never given to the
- * speech-to-text model, only to this judge, which decides but does not write
- * the transcript.
- */
 export async function judgeSongAnswerFromAudio(
   params: JudgeSongAnswerFromAudioParams,
 ): Promise<JudgeSongAnswerResult> {
@@ -110,7 +107,6 @@ export async function judgeSongAnswerFromAudio(
     return noPoints('Heard: "". Nothing audible.');
   }
 
-  // The text judge already judged these words.
   if (
     normalizeAnswerWords(heardText).join(" ") ===
     normalizeAnswerWords(params.transcript).join(" ")
@@ -153,10 +149,6 @@ function readHeardText(responseText: string | undefined): string {
   }
 }
 
-/**
- * The audio judge can only add what the transcript missed: each field is
- * true if either judge found it.
- */
 export function mergeJudgeResults(
   textResult: JudgeSongAnswerResult,
   audioResult: JudgeSongAnswerResult,
@@ -179,7 +171,7 @@ export function mergeJudgeResults(
 
 function parseJudgeResponse(
   responseText: string | undefined,
-  source: JudgeSongAnswerResult["source"],
+  params: JudgeSongAnswerParams,
 ): JudgeSongAnswerResult {
   const rawText = responseText?.trim();
   if (!rawText) {
@@ -195,6 +187,8 @@ function parseJudgeResponse(
   const parsed = JSON.parse(jsonText) as Record<string, unknown>;
 
   if (
+    typeof parsed.artistQuote !== "string" ||
+    typeof parsed.titleQuote !== "string" ||
     typeof parsed.artistCorrect !== "boolean" ||
     typeof parsed.titleCorrect !== "boolean" ||
     typeof parsed.fullArtistMatch !== "boolean" ||
@@ -204,37 +198,57 @@ function parseJudgeResponse(
     throw new Error("Invalid answer judge response from Gemini.");
   }
 
-  // A perfect match also needs the basic matches, whatever the model says.
-  const artistCorrect = parsed.artistCorrect || parsed.fullArtistMatch;
-  const titleCorrect = parsed.titleCorrect || parsed.fullTitleMatch;
+  const claimsArtist = parsed.artistCorrect || parsed.fullArtistMatch;
+  const claimsTitle = parsed.titleCorrect || parsed.fullTitleMatch;
+  const artistCorrect =
+    claimsArtist &&
+    isQuotedFromAnswer(
+      parsed.artistQuote,
+      params.playerAnswer,
+      params.correctArtist,
+    );
+  const titleCorrect =
+    claimsTitle &&
+    isQuotedFromAnswer(
+      parsed.titleQuote,
+      params.playerAnswer,
+      params.correctTitle,
+    );
+  const rejectedQuotes = [
+    ...(claimsArtist && !artistCorrect
+      ? [`artist "${parsed.artistQuote}"`]
+      : []),
+    ...(claimsTitle && !titleCorrect ? [`title "${parsed.titleQuote}"`] : []),
+  ];
 
   return {
     artistCorrect,
     titleCorrect,
-    perfectMatch: parsed.fullArtistMatch && parsed.fullTitleMatch,
-    reason: parsed.reason,
-    source,
+    perfectMatch:
+      artistCorrect &&
+      titleCorrect &&
+      parsed.fullArtistMatch &&
+      parsed.fullTitleMatch,
+    reason:
+      rejectedQuotes.length > 0
+        ? `Rejected quote: ${rejectedQuotes.join(", ")}. ${parsed.reason}`
+        : parsed.reason,
+    source: "gemini_text",
   };
 }
 
-/** Artist mode: the artist is given, only the title counts. */
 export const ARTIST_MODE_TITLE_POINTS = 10;
 
 export function calculateTitleOnlyPoints(result: JudgeSongAnswerResult): number {
   return result.titleCorrect ? ARTIST_MODE_TITLE_POINTS : 0;
 }
 
-/**
- * Artist mode verdict: a correct title is all that is asked, so it counts as
- * perfect (no audio second opinion needed, perfect voice feedback).
- */
 export function toTitleOnlyResult(
   result: JudgeSongAnswerResult,
 ): JudgeSongAnswerResult {
   return { ...result, perfectMatch: result.titleCorrect };
 }
 
-/** Artist mode: every title word said, so no Gemini call is needed. */
 export function judgeTitleOnlyLocally(
   playerAnswer: string,
   correctTitle: string,
@@ -292,51 +306,6 @@ function judgeExactAnswer(
   };
 }
 
-function normalizeAnswerWords(text: string): string[] {
-  const punctuationMarks = [
-    ".",
-    ",",
-    ":",
-    ";",
-    "!",
-    "?",
-    "-",
-    "_",
-    "/",
-    "\\",
-    "(",
-    ")",
-    "[",
-    "]",
-    "{",
-    "}",
-    "&",
-  ];
-
-  let normalizedText = removeDiacritics(text.trim().toLowerCase());
-
-  for (const mark of punctuationMarks) {
-    normalizedText = normalizedText.replaceAll(mark, " ");
-  }
-
-  return normalizedText.split(" ").filter(Boolean);
-}
-
-function removeDiacritics(text: string): string {
-  let result = "";
-
-  for (const character of text.normalize("NFD")) {
-    const characterCode = character.charCodeAt(0);
-    const isCombiningMark = characterCode >= 0x0300 && characterCode <= 0x036f;
-
-    if (!isCombiningMark) {
-      result += character;
-    }
-  }
-
-  return result;
-}
-
 function isArtistConnector(
   word: string,
   index: number,
@@ -347,23 +316,4 @@ function isArtistConnector(
   }
 
   return ["and", "es", "feat", "featuring", "ft", "x"].includes(word);
-}
-
-function containsEveryRequiredWord(
-  spokenWords: string[],
-  requiredWords: string[],
-): boolean {
-  const remainingSpokenWords = [...spokenWords];
-
-  for (const requiredWord of requiredWords) {
-    const matchingWordIndex = remainingSpokenWords.indexOf(requiredWord);
-
-    if (matchingWordIndex === -1) {
-      return false;
-    }
-
-    remainingSpokenWords.splice(matchingWordIndex, 1);
-  }
-
-  return true;
 }

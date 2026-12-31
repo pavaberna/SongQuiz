@@ -61,6 +61,7 @@ import {
   judgeSongAnswerFromAudio,
   mergeJudgeResults,
 } from "./answerJudgeService";
+import { detectPassAnswer, mentionsArtistOrTitle } from "./passAnswerService";
 import type {
   AnswerAudio,
   AnswerTranscription,
@@ -128,14 +129,6 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
   return session;
 }
 
-/**
- * Moves song preparation one step forward per call, in this order:
- * 1. YouTube lookup for the generated songs not tried yet.
- * 2. New songs from Gemini's own knowledge.
- * 3. New songs from Gemini with Google Search.
- * 4. Songs from the database, last, because it is small and repeats quickly.
- * The frontend calls again while canContinue is true.
- */
 export async function prepareGameSession(
   enrichmentLimit: number,
 ): Promise<PrepareGameSessionResult> {
@@ -173,7 +166,6 @@ export async function prepareGameSession(
       Math.min(enrichmentLimit, readiness.missingPlayableSongCount),
     );
 
-    // Without YouTube quota, new Gemini songs could not be looked up either.
     if (enrichment.youtubeQuotaExceeded) {
       stage = "database";
       databaseAddedSongs = isArtistMode
@@ -181,7 +173,6 @@ export async function prepareGameSession(
         : await addDatabaseSongs();
     }
   } else if (isArtistMode) {
-    // Artist mode: more songs from the artist's catalog, then the database.
     stage = "artist_catalog";
     refillAddedSongs = await refillArtistSongList();
 
@@ -201,18 +192,14 @@ export async function prepareGameSession(
   }
 
   let updatedReadiness = await getSongListReadiness();
-  // Why the game cannot start, if every source has been tried.
   const failureReason: AppErrorCode = enrichment?.youtubeQuotaExceeded
     ? "youtube_quota"
     : ((await readCurrentSongList()).geminiErrorCode ?? "not_enough_songs");
 
-  // Artist mode, every source tried: share the songs found between the
-  // players (throws when too few are left for a game).
   if (isArtistMode && stage === "database" && !updatedReadiness.readyToStart) {
     try {
       await shrinkArtistSongListToPlayable();
     } catch (error) {
-      // Too few songs because YouTube or Gemini failed: say that instead.
       if (failureReason !== "not_enough_songs") {
         throw new AppError(
           failureReason,
@@ -483,7 +470,9 @@ export async function submitAnswer(
       session,
       playerId: currentRound.currentPlayer.id,
       pointsAwarded: currentRound.pointsAwarded,
-      skipped: isPassAnswer(currentRound.playerAnswer ?? ""),
+      skipped:
+        currentRound.pointsAwarded === 0 &&
+        detectPassAnswer(currentRound.playerAnswer ?? "") !== "none",
       judgeResult: currentRound.judgeResult,
       correctAnswer: {
         artist: currentRound.currentSong.artist,
@@ -493,7 +482,10 @@ export async function submitAnswer(
     };
   }
 
-  const skipped = isPassAnswer(answer);
+  const passKind = detectPassAnswer(answer);
+  const isFullPass =
+    passKind === "full" &&
+    !(audio && mentionsArtistOrTitle(answer, currentRound.currentSong));
   const isArtistMode = session.mode === "artist";
 
   if (session.status === "finished") {
@@ -504,7 +496,7 @@ export async function submitAnswer(
   let textJudge: JudgeSongAnswerResult | undefined;
   let audioJudge: AudioJudgeOutcome | undefined;
 
-  if (skipped) {
+  if (isFullPass) {
     judgeResult = {
       artistCorrect: false,
       titleCorrect: false,
@@ -548,6 +540,7 @@ export async function submitAnswer(
   const points = isArtistMode
     ? calculateTitleOnlyPoints(judgeResult)
     : calculateAnswerPoints(judgeResult);
+  const skipped = passKind !== "none" && points === 0;
 
   const player = session.players.find(
     (player) => player.id === currentRound.currentPlayer.id,
@@ -743,8 +736,6 @@ export async function handleReplayDecision(
   throw new Error("Unknown replay decision.");
 }
 
-// HELPER FUNCTIONS
-
 function calculateStartOffset(durationSeconds: number): number {
   const minStartOffset =
     durationSeconds > LONG_VIDEO_THRESHOLD_SECONDS
@@ -841,7 +832,6 @@ function selectGameSongs(
     played: false,
   }));
 
-  // Artist mode keeps its own per-artist list of played songs instead.
   if (currentSongList.request.mode === "artist") {
     return selectDiverseGameSongs(gameSongs, currentSongList.targetSongCount);
   }
@@ -868,10 +858,6 @@ function selectGameSongs(
   return shuffleSongs([...selectedFreshSongs, ...reusedSongs]);
 }
 
-/**
- * Asks the audio judge only when the transcript-based verdict did not give
- * full points. Any failure keeps the transcript-based verdict.
- */
 type AudioJudgeOutcome = JudgeSongAnswerResult | { error: string };
 
 async function addAudioJudgeOpinion(
@@ -921,86 +907,6 @@ async function logGameEnd(
       score: player.score,
     })),
   });
-}
-
-function isPassAnswer(rawAnswer: string): boolean {
-  const answer = normalizeSpokenWords(rawAnswer).join(" ");
-  const compactAnswer = answer.replaceAll(" ", "");
-  const passCommands = [
-    "pass",
-    "skip",
-    "passz",
-    "kihagyom",
-    "nem tudom",
-    "nemtodon",
-    "fogalmam sincs",
-    "ötletem sincs",
-    "otletem sincs",
-    "dont know",
-    "don't know",
-    "i dont know",
-    "i don't know",
-  ];
-
-  return passCommands.some((command) => {
-    const compactCommand = command.replaceAll(" ", "");
-
-    return (
-      answer === command ||
-      answer.includes(command) ||
-      differsByAtMostOneCharacter(compactAnswer, compactCommand)
-    );
-  });
-}
-
-function differsByAtMostOneCharacter(
-  firstText: string,
-  secondText: string,
-): boolean {
-  if (Math.abs(firstText.length - secondText.length) > 1) {
-    return false;
-  }
-
-  if (firstText.length === secondText.length) {
-    let differenceCount = 0;
-
-    for (let index = 0; index < firstText.length; index++) {
-      if (firstText[index] !== secondText[index]) {
-        differenceCount++;
-      }
-
-      if (differenceCount > 1) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  const shorterText =
-    firstText.length < secondText.length ? firstText : secondText;
-  const longerText =
-    firstText.length < secondText.length ? secondText : firstText;
-  let shorterIndex = 0;
-  let longerIndex = 0;
-  let skippedCharacterCount = 0;
-
-  while (shorterIndex < shorterText.length && longerIndex < longerText.length) {
-    if (shorterText[shorterIndex] === longerText[longerIndex]) {
-      shorterIndex++;
-      longerIndex++;
-      continue;
-    }
-
-    skippedCharacterCount++;
-    longerIndex++;
-
-    if (skippedCharacterCount > 1) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 function createLeaderboard(players: GamePlayer[]): GameLeaderboardEntry[] {

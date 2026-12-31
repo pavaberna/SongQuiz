@@ -25,9 +25,7 @@ type GenerateWithFallbackParams = {
   config?: GenerateContentConfig;
   contents: ContentListUnion;
   fallbackModel: string;
-  /** Wait before the single retry on the same model. */
   retryDelayMs?: number;
-  /** No new attempt starts after this much time has passed. */
   maxTotalMs?: number;
   primaryModel?: string;
 };
@@ -52,7 +50,6 @@ function getErrorStatus(error: unknown): number | undefined {
     return candidate.status;
   }
 
-  // The SDK may only expose the HTTP status inside the message JSON.
   const message = error instanceof Error ? error.message : "";
   const match = /"code"\s*:\s*(\d{3})/.exec(message);
 
@@ -83,10 +80,6 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-/**
- * Calls Gemini with one retry on the primary model, then one retry on the
- * fallback model. Only transient errors (503, 429, 5xx, network) are retried.
- */
 export async function generateTextWithFallback({
   config,
   contents,

@@ -31,7 +31,6 @@ export type GameSession = {
   players: GamePlayer[];
   decade: string;
   genre: string;
-  /** Missing in sessions saved before game modes existed: classic. */
   mode?: GameMode;
   artist?: string;
   currentPlayerIndex: number;
@@ -81,11 +80,8 @@ export type PrepareGameSessionResult =
       ready: false;
       session: null;
       readiness: SongListReadinessResult;
-      /** The preparation step this call ran. */
       stage: PrepareGameStage;
-      /** False once every source, the database included, has been tried. */
       canContinue: boolean;
-      /** Set when every source was tried and the game still cannot start. */
       failureReason?: AppErrorCode;
       enrichment?: EnrichSongsResult;
     };

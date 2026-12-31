@@ -92,7 +92,6 @@ type GenerationTrace = {
   duplicateCount: number;
 };
 
-/** Generates songs with Gemini and writes the input and output to the game log. */
 export async function generateSongList(
   params: GenerateSongListParams,
   excludedSongs: SongReference[] = [],
@@ -173,7 +172,6 @@ async function generateSongListWithTrace(
   );
   trace.requestedSongCount = generatedSongCount;
 
-  // A culture-bound genre (mulatós, K-pop, ...) overrides the song mode.
   let genreInterpretation: GenreInterpretation | null = null;
   try {
     genreInterpretation = await interpretGenreRequest(params.genre);
@@ -291,14 +289,12 @@ async function generateSongListWithTrace(
   trace.rejectedByGenre = songs.filter(
     (song) => !genreMatchingSongs.includes(song),
   );
-  // Safety net: drop songs whose origin contradicts the effective mode.
   const originMatchingSongs = genreMatchingSongs.filter((song) =>
     matchesSongOrigin(song.originCountry, effectiveSongMode),
   );
   trace.rejectedByOrigin = genreMatchingSongs.filter(
     (song) => !originMatchingSongs.includes(song),
   );
-  // Safety net: drop songs released outside the requested period.
   const periodMatchingSongs = originMatchingSongs.filter((song) =>
     isYearInMusicPeriod(song.year, params.decade),
   );
@@ -328,8 +324,6 @@ async function generateSongListWithTrace(
     console.warn(`Removed ${duplicateSongCount} duplicate Gemini songs.`);
   }
 
-  // Recently played songs are never taken from Gemini: a shortage goes to the
-  // refill steps and the database fallback instead.
   const { freshSongs, recentSongs } = partitionSongsByHistory(
     matchingSongs,
     excludedSongs,

@@ -34,10 +34,6 @@ export async function generateSongs(
   return data;
 }
 
-/**
- * Artist mode: the artist's real name for a spoken or typed request
- * ("belga" -> "Bëlga"), or null when no such artist was found.
- */
 export async function interpretArtist(
   artist: string,
   signal?: AbortSignal,

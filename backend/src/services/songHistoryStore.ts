@@ -123,12 +123,6 @@ export function partitionSongsByHistory<T extends SongReference>(
   };
 }
 
-/**
- * Same song when the YouTube video is the same, or when the main artist and
- * the core title match. The loose match catches the spelling variants Gemini
- * and YouTube give the same song: "The White Stripes" / "White Stripes",
- * featured artists, "(Remastered)", accents and punctuation.
- */
 export function songsHaveSameIdentity(
   firstSong: SongReference,
   secondSong: SongReference,

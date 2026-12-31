@@ -8,18 +8,10 @@ import {
 } from "./geminiClient";
 import { isAnyGenreRequest } from "./songGenreService";
 
-/**
- * How a requested genre is understood before songs are generated. Lets any
- * culture-bound genre (mulatós, magyar nóta, lakodalmas, K-pop, reggaeton,
- * ...) override the Hungarian/international ratio without a hand-kept list.
- */
 export type GenreInterpretation = {
-  /** The request as the player meant it, e.g. "rap és pop" for "rapésput". */
   understoodAs: string;
-  /** What songs fit, in English, given to the song list prompt. */
   description: string;
   mainGenres: MainGenre[];
-  /** Set when the genre only exists in Hungarian or only in foreign music. */
   requiredOrigin: "hungarian" | "foreign" | null;
 };
 
@@ -102,7 +94,6 @@ Return only a JSON object.`;
   return interpretation;
 }
 
-/** The song mode for one game: a culture-bound genre wins over the setting. */
 export function getEffectiveHungarianSongMode(
   mode: HungarianSongMode,
   interpretation: GenreInterpretation | null,
@@ -118,7 +109,6 @@ export function getEffectiveHungarianSongMode(
   return mode;
 }
 
-/** Whether a song's origin fits the effective mode; unknown origin passes. */
 export function matchesSongOrigin(
   originCountry: string | null | undefined,
   mode: HungarianSongMode,

@@ -12,7 +12,6 @@ import {
 } from "./geminiClient";
 import { logGameEvent } from "./gameLogStore";
 
-/** A catalog older than this is fetched again, so new releases come in. */
 const CATALOG_MAX_AGE_DAYS = 180;
 const MAX_CATALOG_SONGS = 60;
 const POPULARITY_TIERS: SongPopularityTier[] = [
@@ -25,10 +24,6 @@ export function getArtistKey(artist: string): string {
   return getMainArtist(artist);
 }
 
-/**
- * The artist's songs for the artist mode. Fetched once with Gemini and
- * Google Search, then served from the ArtistCatalogSong table.
- */
 export async function getArtistCatalog(
   artist: string,
 ): Promise<GeneratedSong[]> {
@@ -53,7 +48,6 @@ export async function getArtistCatalog(
   try {
     fetchedSongs = await fetchArtistCatalog(artist);
   } catch (error) {
-    // Gemini failed: an outdated catalog is still better than none.
     if (storedSongs.length > 0) {
       return storedSongs.map(toGeneratedSong);
     }
@@ -74,7 +68,6 @@ export async function getArtistCatalog(
       })),
       skipDuplicates: true,
     });
-    // Songs already stored count as fetched now, so the catalog is fresh again.
     await prisma.artistCatalogSong.updateMany({
       where: { artistKey },
       data: { createdAt: new Date() },
@@ -137,7 +130,6 @@ Return only a JSON array.`;
       config: {
         responseMimeType: "application/json",
         responseJsonSchema: {
-          // No maxItems: Gemini rejects a long array limit as too complex.
           type: "array",
           items: {
             type: "object",
@@ -264,7 +256,6 @@ function parseCatalogResponse(text: string): GeneratedSong[] {
   });
 }
 
-/** Drops songs credited to someone else and repeated titles. */
 function keepArtistSongs(
   songs: GeneratedSong[],
   artist: string,

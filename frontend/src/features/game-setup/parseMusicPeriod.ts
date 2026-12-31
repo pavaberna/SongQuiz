@@ -214,10 +214,6 @@ function convertShortDecade(shortDecade: number): string | null {
 }
 
 type ParseMusicPeriodOptions = {
-  /**
-   * Typed input (manual setup form). A bare "2000" is ambiguous only in speech,
-   * where the transcriber sometimes drops "húsz" from "kétezer húsz".
-   */
   typed?: boolean;
 };
 

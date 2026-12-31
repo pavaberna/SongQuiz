@@ -1,7 +1,3 @@
-/**
- * Song identity helpers for the Track table scripts (audit and fix):
- * exact and loose duplicate keys.
- */
 import type { Track } from "@prisma/client";
 
 export type AuditTrack = {
@@ -52,12 +48,10 @@ export function getWords(text: string): string[] {
   return normalizeText(text).split(" ").filter(Boolean);
 }
 
-/** Exact identity: same artist and title after case, accent and punctuation cleanup. */
 export function getExactKey(track: AuditTrack): string {
   return `${normalizeText(track.artist)} | ${normalizeText(track.title)}`;
 }
 
-/** Main artist only: drops "The", featured artists and anything after "&", "x", "and". */
 export function getMainArtist(artist: string): string {
   const mainArtist = normalizeText(artist)
     .split(/ (?:feat|featuring|ft|vs|with|x|and|es|és) /)[0]
@@ -66,7 +60,6 @@ export function getMainArtist(artist: string): string {
   return mainArtist.trim();
 }
 
-/** Core title: drops bracketed parts, "feat." credits and text after " - ". */
 export function getCoreTitle(title: string): string {
   const withoutBrackets = title
     .replace(/\([^)]*\)/g, " ")
@@ -77,7 +70,6 @@ export function getCoreTitle(title: string): string {
   return normalizeText(withoutBrackets);
 }
 
-/** Loose identity: catches "The X" vs "X", featured artists, "(Remastered)". */
 export function getLooseKey(track: AuditTrack): string {
   return `${getMainArtist(track.artist)} | ${getCoreTitle(track.title)}`;
 }

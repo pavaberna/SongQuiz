@@ -7,7 +7,6 @@ import {
 } from "../lib/requestContext";
 import type { GameLogEntry, GameLogEvent } from "../types/gameLog";
 
-// Every answer and preparation step is logged, so keep more than before.
 const MAX_GAME_LOG_ENTRIES = 3000;
 const pendingWrites = new Map<string, Promise<void>>();
 const validStorageKeyCharacters = "0123456789abcdef";
@@ -104,11 +103,6 @@ export async function appendGameLogEntry(
   });
 }
 
-/**
- * Writes a backend debug entry to the current user's game log. Never throws:
- * logging must not break the game. Without a user context (CLI scripts) the
- * entry is skipped.
- */
 export async function logGameEvent(event: GameLogEvent): Promise<void> {
   if (!hasCurrentUserContext()) {
     return;

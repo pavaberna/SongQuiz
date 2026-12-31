@@ -17,7 +17,6 @@ export type StaticVoiceLineKey =
   | "artist_not_found"
   | "explain_rules_artist";
 
-/** Artist mode: "I understood: <artist>. Shall we start?" */
 export type ArtistConfirmVoiceInstruction = {
   key: "artist_confirm";
   params: { artist: string };

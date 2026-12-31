@@ -2,6 +2,12 @@ export const answerJudgeResponseSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
+    artistQuote: {
+      type: "string",
+    },
+    titleQuote: {
+      type: "string",
+    },
     artistCorrect: {
       type: "boolean",
     },
@@ -19,6 +25,8 @@ export const answerJudgeResponseSchema = {
     },
   },
   required: [
+    "artistQuote",
+    "titleQuote",
     "artistCorrect",
     "titleCorrect",
     "fullArtistMatch",
@@ -27,7 +35,6 @@ export const answerJudgeResponseSchema = {
   ],
 };
 
-/** Audio listening: only what the player said, judged afterwards as text. */
 export const answerAudioListenResponseSchema = {
   type: "object",
   additionalProperties: false,
