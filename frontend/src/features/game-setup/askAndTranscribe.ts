@@ -1,4 +1,5 @@
 import { transcribeAudio } from "../../api/speechApi";
+import { withConnectionRetry } from "../../api/withConnectionRetry";
 import { playVoiceInstruction, playVoiceLine } from "../../api/voiceApi";
 import { recordAudio } from "../../audio/recordAudio";
 import {
@@ -31,17 +32,23 @@ export async function askAndTranscribe({
     silenceAfterSpeechMs: SETUP_SILENCE_AFTER_SPEECH_MS,
   });
 
-  if (!recording.speechDetected || recording.audio === null) {
+  const { audio, speechDetected } = recording;
+
+  if (!speechDetected || audio === null) {
     return null;
   }
 
   onStatusChange("transcribing");
 
-  const transcript = await transcribeAudio(recording.audio, {
-    context: transcriptionContext,
-    language,
-    signal,
-  });
+  const transcript = await withConnectionRetry(
+    () =>
+      transcribeAudio(audio, {
+        context: transcriptionContext,
+        language,
+        signal,
+      }),
+    { signal },
+  );
 
   return transcript;
 }

@@ -38,6 +38,9 @@ import {
   requestMicrophonePermission,
   unlockAudioRecording,
 } from "./audio/recordAudio";
+import { withConnectionRetry } from "./api/withConnectionRetry";
+import { useWakeLock } from "./hooks/useWakeLock";
+import { createRequestId } from "./utils/createRequestId";
 import { saveGameError } from "./services/gameLogStore";
 import {
   pauseSoundEffects,
@@ -90,6 +93,20 @@ async function runSetupStep<T>(
   }
 }
 
+async function playSetupVoiceSafely(
+  playVoice: () => Promise<void>,
+): Promise<void> {
+  try {
+    await playVoice();
+  } catch (error) {
+    if (isSetupCancelled(error)) {
+      throw error;
+    }
+
+    console.error("A setup voice line could not be played.", error);
+  }
+}
+
 const setupErrorLabels: Record<
   GameLanguage,
   Record<GameSetupErrorStage, string>
@@ -101,8 +118,6 @@ const setupErrorLabels: Record<
     genre: "A műfaj bekérése nem sikerült.",
     artist: "Az előadó bekérése nem sikerült.",
     player_count: "A játékosok számának bekérése nem sikerült.",
-    preparation_voice: "Az előkészítő szöveg lejátszása nem sikerült.",
-    round_voice: "Az első kör bemondása nem sikerült.",
     song_generation: "A dalok összeállítása nem sikerült.",
   },
   en: {
@@ -112,8 +127,6 @@ const setupErrorLabels: Record<
     genre: "Getting the genre failed.",
     artist: "Getting the artist failed.",
     player_count: "Getting the player count failed.",
-    preparation_voice: "Playing the preparation message failed.",
-    round_voice: "Announcing the first round failed.",
     song_generation: "Generating the song list failed.",
   },
 };
@@ -212,6 +225,7 @@ function App() {
   const [isSetupActive, setIsSetupActive] = useState(false);
   const [isSetupPaused, setIsSetupPaused] = useState(false);
   const [isVoicePlaying, setIsVoicePlaying] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [players, setPlayers] = useState<number | null>(null);
@@ -225,6 +239,8 @@ function App() {
   );
   const isStartingNewGameRef = useRef(false);
   const setupAbortControllerRef = useRef<AbortController | null>(null);
+
+  useWakeLock(isSetupActive && !isSetupPaused);
 
   useEffect(() => {
     void preloadSoundEffects().catch((error: unknown) => {
@@ -314,7 +330,10 @@ function App() {
   ): Promise<string> {
     if (typedArtist !== undefined) {
       setSetupStatus("transcribing");
-      const artistName = await interpretArtist(typedArtist, signal);
+      const artistName = await withConnectionRetry(
+        () => interpretArtist(typedArtist, signal),
+        { onReconnectingChange: setIsReconnecting, signal },
+      );
 
       if (artistName === null) {
         throw new Error(
@@ -344,7 +363,10 @@ function App() {
       setTranscript(artistAnswer.transcript);
       setSetupStatus("transcribing");
 
-      const artistName = await interpretArtist(artistAnswer.value, signal);
+      const artistName = await withConnectionRetry(
+        () => interpretArtist(artistAnswer.value, signal),
+        { onReconnectingChange: setIsReconnecting, signal },
+      );
 
       if (artistName === null) {
         questionKey = "artist_not_found";
@@ -452,12 +474,18 @@ function App() {
 
     setSetupStatus("generating");
 
+    const songRequestId = createRequestId();
     const gamePromise = runSetupStep("song_generation", () =>
-      generateSongs(request, signal),
+      withConnectionRetry(() => generateSongs(request, songRequestId, signal), {
+        onReconnectingChange: setIsReconnecting,
+        signal,
+      }),
     ).then(() => {
       setSetupStatus("preparing");
 
-      return runSetupStep("game_preparation", () => prepareGame(signal));
+      return runSetupStep("game_preparation", () =>
+        prepareGame(signal, setIsReconnecting),
+      );
     });
 
     const rulesVoiceLineKey: StaticVoiceLineKey =
@@ -468,7 +496,7 @@ function App() {
 
     setIsVoicePlaying(true);
 
-    const preparationVoicePromise = runSetupStep("preparation_voice", () =>
+    const preparationVoicePromise = playSetupVoiceSafely(() =>
       playVoiceLine(language, preparationVoiceLineKey, signal),
     ).finally(() => setIsVoicePlaying(false));
 
@@ -504,7 +532,10 @@ function App() {
     }
 
     const roundResult = await runSetupStep("first_round", () =>
-      startRound(signal),
+      withConnectionRetry(() => startRound(signal), {
+        onReconnectingChange: setIsReconnecting,
+        signal,
+      }),
     );
     const startedRound = roundResult.session.currentRound;
     const roundVoice = roundResult.voice;
@@ -518,7 +549,7 @@ function App() {
 
     setSetupStatus("speaking");
 
-    await runSetupStep("round_voice", () =>
+    await playSetupVoiceSafely(() =>
       playVoiceInstruction(language, roundVoice, signal),
     );
 
@@ -713,6 +744,7 @@ function App() {
         <GameSetup
           errorMessage={startError}
           isPaused={isSetupPaused}
+          isReconnecting={isReconnecting}
           isSetupActive={isSetupActive}
           isVoicePlaying={isVoicePlaying}
           language={language}

@@ -7,22 +7,29 @@ import type {
 import type { GameSummaryResponse } from "../types/gameSummary";
 import { API_BASE_URL } from "./apiConfig";
 import { readApiError } from "./apiError";
+import { PREPARATION_TIMEOUT_MS } from "../config/connection";
 import { apiFetch } from "./apiFetch";
+import { fetchWithTimeout } from "./fetchWithTimeout";
 
 export async function prepareGameSession(
   enrichmentLimit: number,
+  requestId: string,
   signal?: AbortSignal,
 ): Promise<PrepareGameSessionResponse> {
   const url = new URL("/api/dev/prepare-game-session", API_BASE_URL);
 
-  const response = await apiFetch(url, {
-    body: JSON.stringify({ enrichmentLimit }),
-    headers: {
-      "Content-Type": "application/json",
+  const response = await fetchWithTimeout(
+    url,
+    {
+      body: JSON.stringify({ enrichmentLimit, requestId }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      signal,
     },
-    method: "POST",
-    signal,
-  });
+    PREPARATION_TIMEOUT_MS,
+  );
 
   if (!response.ok) {
     throw await readApiError(

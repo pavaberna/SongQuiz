@@ -18,9 +18,7 @@ export type GameSetupErrorStage =
   | "artist"
   | "song_generation"
   | "game_preparation"
-  | "preparation_voice"
-  | "first_round"
-  | "round_voice";
+  | "first_round";
 
 export type ManualSetupValues = {
   decade: string;
@@ -33,6 +31,7 @@ export type GameSetupProps = {
   errorMessage: string | null;
   initialManualPlayers: number | null;
   isPaused: boolean;
+  isReconnecting: boolean;
   isSetupActive: boolean;
   language: GameLanguage;
   isVoicePlaying: boolean;

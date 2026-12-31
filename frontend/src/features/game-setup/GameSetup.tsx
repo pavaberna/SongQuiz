@@ -32,6 +32,7 @@ const textByLanguage = {
     speakingStatus: "A játék beszél...",
     transcribingStatus: "Válasz feldolgozása...",
     preparingStatus: "Játék előkészítése...",
+    reconnectingStatus: "Megszakadt a kapcsolat, újrapróbálom...",
     setupTitle: "Felismert beállítások",
     pause: "Szünet",
     resume: "Folytatás",
@@ -53,6 +54,7 @@ const textByLanguage = {
     speakingStatus: "The game is speaking...",
     transcribingStatus: "Processing your answer...",
     preparingStatus: "Preparing game...",
+    reconnectingStatus: "The connection was lost, trying again...",
     setupTitle: "Collected settings",
     pause: "Pause",
     resume: "Resume",
@@ -67,6 +69,7 @@ export function GameSetup({
   errorMessage,
   initialManualPlayers,
   isPaused,
+  isReconnecting,
   isSetupActive,
   isVoicePlaying,
   language,
@@ -89,7 +92,9 @@ export function GameSetup({
     speaking: text.speakingStatus,
     transcribing: text.transcribingStatus,
   };
-  const currentStatusText = statusTextBySetupStatus[setupStatus];
+  const currentStatusText = isReconnecting
+    ? text.reconnectingStatus
+    : statusTextBySetupStatus[setupStatus];
   const isSpeaking = setupStatus === "speaking" || isVoicePlaying;
   const isListening = setupStatus === "recording";
   const hasSetupStarted =

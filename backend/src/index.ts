@@ -33,6 +33,7 @@ import {
 import { replaceUnplayableSong } from "./services/songReplacementService";
 import { readCurrentGameSession } from "./services/gameSessionStore";
 import multer from "multer";
+import { readRequestId, runOnce } from "./lib/runOnce";
 import { transcribeAnswer } from "./services/answerTranscriptionService";
 import { transcribeAudio } from "./services/speechToTextService";
 import { VoiceLineKey, voiceLineKeys } from "./services/voice/voiceTypes";
@@ -376,6 +377,7 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       return;
     }
 
+    const requestId = readRequestId(req.body.requestId);
     const mode: GameMode = req.body.mode === "artist" ? "artist" : "classic";
 
     if (mode === "artist") {
@@ -387,16 +389,18 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
         return;
       }
 
-      const savedSongList = await generateArtistSongList({
-        mode,
-        artist,
-        players,
-        decade: "mixed",
-        genre: "",
-        language,
-        hungarianSongMode,
-        songsPerPlayer,
-      });
+      const savedSongList = await runOnce(requestId, () =>
+        generateArtistSongList({
+          mode,
+          artist,
+          players,
+          decade: "mixed",
+          genre: "",
+          language,
+          hungarianSongMode,
+          songsPerPlayer,
+        }),
+      );
 
       res.json({
         count: savedSongList.songs.length,
@@ -420,15 +424,18 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       hungarianSongMode,
       songsPerPlayer,
     };
-    const previousSongList = await readCurrentSongListIfExists();
-    const previousSongs = previousSongList?.songs ?? [];
-    const songHistory = await readSongHistory();
-    const excludedSongs = getUniqueSongs([
-      ...songHistory,
-      ...shuffleSongs(previousSongs).slice(0, 40),
-    ]);
-    const songs = await generateSongList(request, excludedSongs);
-    const savedSongList = await saveCurrentSongList(request, songs);
+    const savedSongList = await runOnce(requestId, async () => {
+      const previousSongList = await readCurrentSongListIfExists();
+      const previousSongs = previousSongList?.songs ?? [];
+      const songHistory = await readSongHistory();
+      const excludedSongs = getUniqueSongs([
+        ...songHistory,
+        ...shuffleSongs(previousSongs).slice(0, 40),
+      ]);
+      const songs = await generateSongList(request, excludedSongs);
+
+      return saveCurrentSongList(request, songs);
+    });
 
     res.json({
       count: savedSongList.songs.length,
@@ -564,7 +571,9 @@ app.post("/api/dev/prepare-game-session", async (req, res) => {
       });
       return;
     }
-    const result = await prepareGameSession(enrichmentLimit);
+    const result = await runOnce(readRequestId(req.body.requestId), () =>
+      prepareGameSession(enrichmentLimit),
+    );
 
     res.json(result);
   } catch (error) {

@@ -1,22 +1,29 @@
 import type { GenerateSongRequest, GenerateSongResponse } from "../types/song";
 import { API_BASE_URL } from "./apiConfig";
 import { readApiError } from "./apiError";
+import { PREPARATION_TIMEOUT_MS } from "../config/connection";
 import { apiFetch } from "./apiFetch";
+import { fetchWithTimeout } from "./fetchWithTimeout";
 
 export async function generateSongs(
   request: GenerateSongRequest,
+  requestId: string,
   signal?: AbortSignal,
 ): Promise<GenerateSongResponse> {
   const url = new URL("/api/dev/gemini-songs", API_BASE_URL);
 
-  const response = await apiFetch(url, {
-    body: JSON.stringify(request),
-    headers: {
-      "Content-Type": "application/json",
+  const response = await fetchWithTimeout(
+    url,
+    {
+      body: JSON.stringify({ ...request, requestId }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      signal,
     },
-    method: "POST",
-    signal,
-  });
+    PREPARATION_TIMEOUT_MS,
+  );
 
   if (!response.ok) {
     throw await readApiError(

@@ -14,6 +14,8 @@ import {
   UnreadableRecordingError,
 } from "./recordAndSubmitAnswer";
 import { AnswerNotScoredError } from "./submitPendingAnswer";
+import { withConnectionRetry } from "../../api/withConnectionRetry";
+import { useWakeLock } from "../../hooks/useWakeLock";
 import {
   pauseVoicePlayback,
   playVoiceInstruction,
@@ -168,6 +170,8 @@ export function Gameplay({
   const replayAbortControllerRef = useRef<AbortController | null>(null);
   const replacementAbortControllerRef = useRef<AbortController | null>(null);
   const replacementCountRef = useRef({ count: 0, turn: "" });
+
+  useWakeLock(!isPaused && (phase !== "finished" || !settings.manualSetup));
 
   const youtubeId = currentRound.currentSong.youtubeId;
   const playbackId = [
@@ -528,11 +532,13 @@ export function Gameplay({
       return;
     }
 
-    await startNextRound();
+    await startNextRound(signal);
   }
 
-  async function startNextRound() {
-    const response = await startRound();
+  async function startNextRound(signal?: AbortSignal) {
+    const response = await withConnectionRetry(() => startRound(signal), {
+      signal,
+    });
     const nextRound = response.session.currentRound;
     const nextRoundVoice = response.voice;
 

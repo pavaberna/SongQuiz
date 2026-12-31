@@ -4,6 +4,7 @@ import {
   ANSWER_SUBMIT_ATTEMPTS,
   ANSWER_SUBMIT_RETRY_DELAY_MS,
 } from "../../config/answerSubmission";
+import { wait } from "../../utils/wait";
 import type {
   PendingAnswer,
   SubmitAudioAnswerResponse,
@@ -20,21 +21,6 @@ export class AnswerNotScoredError extends Error {
 
 export function isUnreadableRecordingError(error: unknown): boolean {
   return error instanceof ApiError && error.code === "audio_unreadable";
-}
-
-function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const handleAbort = (): void => {
-      clearTimeout(timer);
-      reject(new DOMException("The answer was cancelled.", "AbortError"));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", handleAbort);
-      resolve();
-    }, milliseconds);
-
-    signal.addEventListener("abort", handleAbort, { once: true });
-  });
 }
 
 export async function submitPendingAnswer(
