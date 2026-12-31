@@ -17,6 +17,7 @@ export async function findCachedTrackBySong(
 ): Promise<Track | null> {
   return prisma.track.findFirst({
     where: {
+      unplayableAt: null,
       artist: {
         equals: artist,
         mode: "insensitive",
@@ -37,14 +38,28 @@ export async function findCachedTracksByYearRange(
     minimumYear !== undefined && maximumYear !== undefined;
 
   return prisma.track.findMany({
-    where: hasYearRange
-      ? {
-          year: {
-            gte: minimumYear,
-            lte: maximumYear,
-          },
-        }
-      : undefined,
+    where: {
+      unplayableAt: null,
+      ...(hasYearRange ? { year: { gte: minimumYear, lte: maximumYear } } : {}),
+    },
+  });
+}
+
+export async function findUnplayableYoutubeIds(
+  youtubeIds: string[],
+): Promise<Set<string>> {
+  const tracks = await prisma.track.findMany({
+    select: { youtubeId: true },
+    where: { unplayableAt: { not: null }, youtubeId: { in: youtubeIds } },
+  });
+
+  return new Set(tracks.map(({ youtubeId }) => youtubeId));
+}
+
+export async function markTrackUnplayable(youtubeId: string): Promise<void> {
+  await prisma.track.updateMany({
+    data: { unplayableAt: new Date() },
+    where: { youtubeId },
   });
 }
 

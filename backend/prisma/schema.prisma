@@ -16,6 +16,7 @@ model Track {
   duration  Int
   viewCount BigInt?
   originCountry String?
+  unplayableAt DateTime?
   createdAt DateTime @default(now())
 
   @@index([youtubeId])

@@ -46,9 +46,6 @@ import { getArtistKey } from "./artistCatalogService";
 import { addPlayedArtistTitle } from "./artistHistoryStore";
 import {
   CLIP_DURATION_SECONDS,
-  CLIP_START_END_MARGIN_SECONDS,
-  LONG_VIDEO_THRESHOLD_SECONDS,
-  LONG_VIDEO_MIN_START_OFFSET_SECONDS,
   SONG_REFILL_KNOWLEDGE_ATTEMPTS,
   SONG_REFILL_WEB_SEARCH_ATTEMPTS,
 } from "../config/songRules";
@@ -73,7 +70,7 @@ import {
   shuffleSongs,
 } from "./songDiversityService";
 import { addCachedTracksToCurrentSongList } from "./songCacheFallbackService";
-import { getNextRoundNumber } from "../utils/gameRound";
+import { calculateStartOffset, getNextRoundNumber } from "../utils/gameRound";
 import { parseReplayDecision } from "./parseReplayDecision";
 import {
   addSongToHistory,
@@ -274,7 +271,7 @@ async function addDatabaseSongs(): Promise<StoredSong[]> {
   return cacheFallback.addedSongs;
 }
 
-function toLoggedSong(song: StoredSong | GameSong): LoggedSong {
+export function toLoggedSong(song: StoredSong | GameSong): LoggedSong {
   return {
     artist: song.artist,
     title: song.title,
@@ -736,25 +733,6 @@ export async function handleReplayDecision(
   throw new Error("Unknown replay decision.");
 }
 
-function calculateStartOffset(durationSeconds: number): number {
-  const minStartOffset =
-    durationSeconds > LONG_VIDEO_THRESHOLD_SECONDS
-      ? LONG_VIDEO_MIN_START_OFFSET_SECONDS
-      : 0;
-
-  const maxStartOffset = durationSeconds - CLIP_START_END_MARGIN_SECONDS;
-
-  if (maxStartOffset < minStartOffset) {
-    throw new Error(
-      `Cannot calculate start offset for duration ${durationSeconds}.`,
-    );
-  }
-
-  return Math.floor(
-    minStartOffset + Math.random() * (maxStartOffset - minStartOffset + 1),
-  );
-}
-
 function addGameEvent(
   session: GameSession,
   type: GameEvent["type"],
@@ -893,7 +871,7 @@ async function addAudioJudgeOpinion(
   }
 }
 
-async function logGameEnd(
+export async function logGameEnd(
   session: GameSession,
   reason: "all_songs_played" | "no_songs_left" | "finished_by_command",
 ): Promise<void> {

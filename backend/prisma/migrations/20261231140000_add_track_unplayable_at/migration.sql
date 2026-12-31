@@ -1,0 +1,1 @@
+ALTER TABLE "Track" ADD COLUMN "unplayableAt" TIMESTAMP(3);

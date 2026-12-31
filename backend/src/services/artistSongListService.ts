@@ -223,9 +223,11 @@ async function attachKnownVideos(
   });
 }
 
-async function findArtistTracks(artist: string): Promise<StoredSong[]> {
+export async function findArtistTracks(artist: string): Promise<StoredSong[]> {
   const artistText = normalizeText(artist);
-  const tracks = await prisma.track.findMany();
+  const tracks = await prisma.track.findMany({
+    where: { unplayableAt: null },
+  });
 
   return tracks
     .filter((track) => normalizeText(track.artist).includes(artistText))

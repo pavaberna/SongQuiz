@@ -30,6 +30,7 @@ import {
   prepareReplay,
   handleReplayDecision,
 } from "./services/gameSessionService";
+import { replaceUnplayableSong } from "./services/songReplacementService";
 import { readCurrentGameSession } from "./services/gameSessionStore";
 import multer from "multer";
 import {
@@ -593,6 +594,27 @@ app.post("/api/dev/start-round", async (req, res) => {
     }
 
     res.json({ session, voice });
+  } catch (error) {
+    sendServerError(res, error);
+  }
+});
+
+app.post("/api/dev/replace-unplayable-song", async (req, res) => {
+  try {
+    const { errorCode, youtubeId } = req.body as Record<string, unknown>;
+
+    if (
+      typeof youtubeId !== "string" ||
+      youtubeId === "" ||
+      !Number.isInteger(errorCode)
+    ) {
+      res.status(400).json({ error: "youtubeId and errorCode are required." });
+      return;
+    }
+
+    res.json({
+      session: await replaceUnplayableSong(youtubeId, errorCode as number),
+    });
   } catch (error) {
     sendServerError(res, error);
   }

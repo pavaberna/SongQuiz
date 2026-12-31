@@ -15,7 +15,11 @@ import {
   resumeVoicePlayback,
   stopVoicePlayback,
 } from "../../api/voiceApi";
-import { getGameSummary, startRound } from "../../api/gameApi";
+import {
+  getGameSummary,
+  replaceUnplayableSong,
+  startRound,
+} from "../../api/gameApi";
 import type { GameSummary } from "../../types/gameSummary";
 import { sendGameCommand } from "../../api/gameCommandApi";
 import type { GameCommand } from "../../types/gameCommand";
@@ -36,6 +40,10 @@ import {
   stopSoundEffects,
 } from "../../services/soundEffectPlayer";
 import { MAX_ANSWER_SOUND_EFFECT_DURATION_MS } from "../../config/soundEffects";
+import {
+  isReplaceablePlayerError,
+  MAX_SONG_REPLACEMENTS_PER_TURN,
+} from "../../config/playback";
 
 const textByLanguage = {
   hu: {
@@ -45,6 +53,8 @@ const textByLanguage = {
     cover: "Találd el a zenét!",
     manualPlay: "Koppints a zene indításához.",
     answering: "Mondd az előadót és a dal címét!",
+    replacingSong: "Ez a dal nem játszható le, jön egy másik.",
+    playbackFailed: "A zenét most nem sikerült lejátszani.",
     microphoneRetry: "Nem hallom a mikrofont. Mondd be újra a választ!",
     microphoneSilent:
       "Nem hallom a mikrofont. Ellenőrizd, hogy a jó mikrofon van-e kiválasztva (telefon, autó vagy fülhallgató), majd a Folytatás gombbal válaszolhatsz újra. Pontot nem vesztettél.",
@@ -74,6 +84,8 @@ const textByLanguage = {
     cover: "Guess the song!",
     manualPlay: "Tap to start the song.",
     answering: "Say the artist and song title!",
+    replacingSong: "This song cannot be played, here comes another one.",
+    playbackFailed: "The music could not be played right now.",
     microphoneRetry: "I can't hear the microphone. Please say your answer again!",
     microphoneSilent:
       "I can't hear the microphone. Check that the right one is selected (phone, car or headset), then press Resume to answer again. You have not lost any points.",
@@ -122,6 +134,7 @@ export function Gameplay({
   const [gameSummary, setGameSummary] = useState<GameSummary | null>(null);
   const [isPaused, setIsPaused] = useState(initiallyPaused);
   const [isMicrophoneRetry, setIsMicrophoneRetry] = useState(false);
+  const [isReplacingSong, setIsReplacingSong] = useState(false);
   const [isCommandPending, setIsCommandPending] = useState(false);
 
   const activePlaybackIdRef = useRef<string | null>(null);
@@ -129,6 +142,8 @@ export function Gameplay({
   const answerResponseRef = useRef<SubmitAudioAnswerResponse | null>(null);
   const answeringPlaybackIdRef = useRef<string | null>(null);
   const replayAbortControllerRef = useRef<AbortController | null>(null);
+  const replacementAbortControllerRef = useRef<AbortController | null>(null);
+  const replacementCountRef = useRef({ count: 0, turn: "" });
 
   const youtubeId = currentRound.currentSong.youtubeId;
   const playbackId = [
@@ -186,6 +201,12 @@ export function Gameplay({
     };
   }, [isPaused, pauseGameplay, phase, text.interrupted]);
 
+  useEffect(() => {
+    return () => {
+      replacementAbortControllerRef.current?.abort();
+    };
+  }, []);
+
   function createAnswerSignal(): AbortSignal {
     answerAbortControllerRef.current?.abort();
 
@@ -206,9 +227,78 @@ export function Gameplay({
     replayAbortControllerRef.current = null;
   }
 
-  function handleGameplayFailure(error: unknown): void {
+  function cancelSongReplacement(): void {
+    replacementAbortControllerRef.current?.abort();
+    replacementAbortControllerRef.current = null;
+    setIsReplacingSong(false);
+  }
+
+  async function handlePlayerError(
+    message: string,
+    errorCode?: number,
+  ): Promise<void> {
+    if (
+      phase !== "playing" ||
+      replacementAbortControllerRef.current !== null
+    ) {
+      return;
+    }
+
+    const turn = `${currentRound.roundNumber}:${currentRound.currentPlayer.id}`;
+
+    if (replacementCountRef.current.turn !== turn) {
+      replacementCountRef.current = { count: 0, turn };
+    }
+
+    if (
+      youtubeId === null ||
+      errorCode === undefined ||
+      !isReplaceablePlayerError(errorCode) ||
+      replacementCountRef.current.count >= MAX_SONG_REPLACEMENTS_PER_TURN
+    ) {
+      replacementCountRef.current.count = 0;
+      handleGameplayFailure(new Error(message), text.playbackFailed);
+      return;
+    }
+
+    const controller = new AbortController();
+    replacementAbortControllerRef.current = controller;
+    replacementCountRef.current.count++;
+    setIsReplacingSong(true);
+
+    try {
+      const newRound = await replaceUnplayableSong(
+        youtubeId,
+        errorCode,
+        controller.signal,
+      );
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      if (newRound === null) {
+        await showGameSummary();
+        return;
+      }
+
+      onRoundChange(newRound);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        handleGameplayFailure(error, text.playbackFailed);
+      }
+    } finally {
+      if (replacementAbortControllerRef.current === controller) {
+        replacementAbortControllerRef.current = null;
+        setIsReplacingSong(false);
+      }
+    }
+  }
+
+  function handleGameplayFailure(error: unknown, userMessage?: string): void {
     const message =
-      error instanceof Error ? error.message : "Unknown gameplay error.";
+      userMessage ??
+      (error instanceof Error ? error.message : "Unknown gameplay error.");
 
     saveGameError(error, "gameplay");
 
@@ -226,6 +316,7 @@ export function Gameplay({
   async function handleHome(): Promise<void> {
     cancelAnswerRecording();
     cancelReplayDecision();
+    cancelSongReplacement();
     stopVoicePlayback();
     stopSoundEffects();
     setIsCommandPending(true);
@@ -256,6 +347,10 @@ export function Gameplay({
 
     if (command === "pause" || command === "finish" || command === "end") {
       cancelAnswerRecording();
+    }
+
+    if (command === "finish" || command === "end") {
+      cancelSongReplacement();
     }
 
     if (command === "end") {
@@ -532,7 +627,9 @@ export function Gameplay({
                 isCovered={phase !== "result"}
                 isPaused={isPaused || phase !== "playing"}
                 onComplete={handleClipComplete}
-                onError={(message) => handleGameplayFailure(new Error(message))}
+                onError={(message, errorCode) =>
+                  void handlePlayerError(message, errorCode)
+                }
                 playbackId={playbackId}
                 startOffset={currentRound.startOffset}
                 youtubeId={youtubeId}
@@ -542,7 +639,13 @@ export function Gameplay({
           </div>
         )}
 
-        {phase === "answering" && (
+        {phase === "playing" && isReplacingSong && (
+          <p className="w-full max-w-[480px] rounded-full border border-cyan-400/30 bg-cyan-950/30 px-4 py-2 text-center text-sm font-bold text-cyan-100">
+            {text.replacingSong}
+          </p>
+        )}
+
+        {phase === "answering" && !isPaused && (
           <p className="w-full max-w-[480px] rounded-full border border-fuchsia-400/30 bg-fuchsia-950/30 px-4 py-2 text-center text-sm font-bold uppercase tracking-[0.16em] text-fuchsia-100">
             {isMicrophoneRetry ? text.microphoneRetry : text.answering}
           </p>

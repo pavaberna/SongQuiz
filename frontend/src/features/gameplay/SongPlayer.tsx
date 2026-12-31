@@ -177,7 +177,7 @@ export function SongPlayer({
   };
 
   const handleError: YouTubeProps["onError"] = (event) => {
-    onError(`YouTube player error: ${event.data}.`);
+    onError(`YouTube player error: ${event.data} (${youtubeId}).`, event.data);
   };
 
   return (

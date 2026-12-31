@@ -39,6 +39,7 @@ export type GameSession = {
   currentRound: GameRound | null;
   rounds: GameRound[];
   events: GameEvent[];
+  unplayableYoutubeIds?: string[];
 };
 
 export type GameRoundStatus = "playing" | "answering" | "scoring" | "completed";

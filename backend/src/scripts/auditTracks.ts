@@ -307,7 +307,7 @@ function buildMarkdownReport(data: {
 
 async function main(): Promise<void> {
   const generatedAt = new Date().toISOString();
-  const tracks = (await prisma.track.findMany({ orderBy: { id: "asc" } })).map(
+  const tracks = (await prisma.track.findMany({ orderBy: { id: "asc" }, where: { unplayableAt: null } })).map(
     toAuditTrack,
   );
 

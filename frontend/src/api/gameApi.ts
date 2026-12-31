@@ -1,5 +1,6 @@
 import type {
   CurrentGameSession,
+  GameRound,
   PrepareGameSessionResponse,
   StartRoundResponse,
 } from "../types/game";
@@ -63,6 +64,38 @@ export async function startRound(
   }
 
   return data;
+}
+
+export async function replaceUnplayableSong(
+  youtubeId: string,
+  errorCode: number,
+  signal: AbortSignal,
+): Promise<GameRound | null> {
+  const url = new URL("/api/dev/replace-unplayable-song", API_BASE_URL);
+
+  const response = await apiFetch(url, {
+    body: JSON.stringify({ errorCode, youtubeId }),
+    headers: {
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await readApiError(
+      response,
+      `Replacing the song failed with status ${response.status}.`,
+    );
+  }
+
+  const data = (await response.json()) as Pick<StartRoundResponse, "session">;
+
+  if (typeof data?.session?.id !== "string") {
+    throw new Error("The song replacement response is invalid.");
+  }
+
+  return data.session.currentRound;
 }
 
 export async function getGameSummary(): Promise<GameSummaryResponse> {

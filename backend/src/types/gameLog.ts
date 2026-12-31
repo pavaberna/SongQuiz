@@ -115,6 +115,24 @@ export type RoundStartLogEntry = {
   clipDurationSeconds: number;
 };
 
+export type SongReplacementSource =
+  | "song_list"
+  | "database"
+  | "next_song"
+  | "none";
+
+export type SongReplacedLogEntry = {
+  createdAt: string;
+  kind: "song_replaced";
+  gameId: string;
+  roundNumber: number;
+  playerId: number;
+  errorCode: number;
+  failedSong: LoggedSong;
+  replacementSong: LoggedSong | null;
+  source: SongReplacementSource;
+};
+
 export type AnswerRecordingInfo = {
   microphoneOpenMs: number;
   microphoneOpenedEarly: boolean;
@@ -167,6 +185,7 @@ export type GameLogEntry =
   | SongPreparationLogEntry
   | GameStartLogEntry
   | RoundStartLogEntry
+  | SongReplacedLogEntry
   | AnswerLogEntry
   | GameEndLogEntry;
 

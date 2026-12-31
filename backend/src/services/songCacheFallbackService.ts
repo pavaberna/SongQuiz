@@ -49,28 +49,8 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
     };
   }
 
-  const yearRange = getYearRange(songList.request.decade);
-  const cachedTracks = await findCachedTracksByYearRange(
-    yearRange.minimumYear,
-    yearRange.maximumYear,
-  );
-  const requestedGenres = getRequestedGenres(songList.request.genre);
-  const songMode = getEffectiveHungarianSongMode(
-    songList.request.hungarianSongMode,
-    await interpretGenreRequest(songList.request.genre).catch(() => null),
-  );
   const songHistory = await readSongHistory();
-  const matchingCachedSongs = getUniqueSongs(
-    cachedTracks
-      .filter(
-        (track) =>
-          !songList.songs.some((song) => songsHaveSameIdentity(song, track)) &&
-          matchesEveryRequestedGenre(track.genres, requestedGenres) &&
-          matchesSongOrigin(track.originCountry, songMode),
-      )
-      .map(trackToStoredSong)
-      .filter(hasPlayableYoutubeData),
-  );
+  const matchingCachedSongs = await findMatchingCachedSongs(songList);
   const embeddableCachedSongs = (
     await Promise.all(
       matchingCachedSongs.map(async (song) => {
@@ -114,6 +94,33 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
     missingBeforeFallback,
     matchingCachedTracks: matchingCachedSongs.length,
   };
+}
+
+export async function findMatchingCachedSongs(
+  songList: CurrentSongListFile,
+): Promise<StoredSong[]> {
+  const yearRange = getYearRange(songList.request.decade);
+  const cachedTracks = await findCachedTracksByYearRange(
+    yearRange.minimumYear,
+    yearRange.maximumYear,
+  );
+  const requestedGenres = getRequestedGenres(songList.request.genre);
+  const songMode = getEffectiveHungarianSongMode(
+    songList.request.hungarianSongMode,
+    await interpretGenreRequest(songList.request.genre).catch(() => null),
+  );
+
+  return getUniqueSongs(
+    cachedTracks
+      .filter(
+        (track) =>
+          !songList.songs.some((song) => songsHaveSameIdentity(song, track)) &&
+          matchesEveryRequestedGenre(track.genres, requestedGenres) &&
+          matchesSongOrigin(track.originCountry, songMode),
+      )
+      .map(trackToStoredSong)
+      .filter(hasPlayableYoutubeData),
+  );
 }
 
 export function trackToStoredSong(track: Track): StoredSong {
