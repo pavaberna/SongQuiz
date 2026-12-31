@@ -1,7 +1,7 @@
 import {
-  CLIP_START_END_MARGIN_SECONDS,
-  LONG_VIDEO_MIN_START_OFFSET_SECONDS,
-  LONG_VIDEO_THRESHOLD_SECONDS,
+  CLIP_EARLIEST_START_RATIO,
+  CLIP_EARLIEST_START_SECONDS,
+  CLIP_LATEST_START_RATIO,
 } from "../config/songRules";
 import type { GameSession } from "../types/game";
 
@@ -18,12 +18,11 @@ export function getNextRoundNumber(
 }
 
 export function calculateStartOffset(durationSeconds: number): number {
-  const minStartOffset =
-    durationSeconds > LONG_VIDEO_THRESHOLD_SECONDS
-      ? LONG_VIDEO_MIN_START_OFFSET_SECONDS
-      : 0;
-
-  const maxStartOffset = durationSeconds - CLIP_START_END_MARGIN_SECONDS;
+  const minStartOffset = Math.max(
+    CLIP_EARLIEST_START_SECONDS,
+    Math.ceil(durationSeconds * CLIP_EARLIEST_START_RATIO),
+  );
+  const maxStartOffset = Math.floor(durationSeconds * CLIP_LATEST_START_RATIO);
 
   if (maxStartOffset < minStartOffset) {
     throw new Error(
