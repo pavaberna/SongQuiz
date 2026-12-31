@@ -123,16 +123,9 @@ export type GameVoiceInstruction = {
   params?: VoiceLineParams;
 };
 
-export type ReplayGameSetup = {
-  players: number;
-  language: GameLanguage;
-  mode: GameMode;
-};
-
 export type ReplayDecisionResult =
   | {
       decision: "replay";
-      setup: ReplayGameSetup;
     }
   | {
       decision: "end";

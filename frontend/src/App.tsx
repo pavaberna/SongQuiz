@@ -21,6 +21,7 @@ import type {
   GameSetupErrorStage,
   GameSetupStatus,
   ManualSetupValues,
+  SetupQuestion,
 } from "./types/gameSetup";
 import type { GameLanguage } from "./types/language";
 import { Gameplay } from "./features/gameplay/Gameplay";
@@ -38,6 +39,11 @@ import {
   requestMicrophonePermission,
   unlockAudioRecording,
 } from "./audio/recordAudio";
+import { isCancelledError, playVoiceSafely } from "./audio/playVoiceSafely";
+import {
+  createQuestionLimit,
+  NobodyAnsweredError,
+} from "./features/game-setup/questionLimit";
 import { withConnectionRetry } from "./api/withConnectionRetry";
 import { useWakeLock } from "./hooks/useWakeLock";
 import { createRequestId } from "./utils/createRequestId";
@@ -50,14 +56,6 @@ import {
   stopSoundEffects,
   unlockSoundEffectPlayback,
 } from "./services/soundEffectPlayer";
-
-function isSetupCancelled(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.name === "AbortError" ||
-      error.message === "Audio recording was cancelled.")
-  );
-}
 
 class GameSetupError extends Error {
   stage: GameSetupErrorStage;
@@ -85,25 +83,11 @@ async function runSetupStep<T>(
   try {
     return await operation();
   } catch (error) {
-    if (isSetupCancelled(error)) {
+    if (isCancelledError(error) || error instanceof NobodyAnsweredError) {
       throw error;
     }
 
     throw new GameSetupError(stage, error);
-  }
-}
-
-async function playSetupVoiceSafely(
-  playVoice: () => Promise<void>,
-): Promise<void> {
-  try {
-    await playVoice();
-  } catch (error) {
-    if (isSetupCancelled(error)) {
-      throw error;
-    }
-
-    console.error("A setup voice line could not be played.", error);
   }
 }
 
@@ -199,6 +183,12 @@ const CODES_WITH_DETAILS = new Set<ApiErrorCode>([
 ]);
 
 function getSetupErrorMessage(error: unknown, language: GameLanguage): string {
+  if (error instanceof NobodyAnsweredError) {
+    return language === "hu"
+      ? "Nem kaptam érthető választ, ezért abbahagytam a kérdezést. Ellenőrizd a mikrofont, majd indítsd el újra a játékot."
+      : "I did not get a clear answer, so I stopped asking. Check the microphone, then start the game again.";
+  }
+
   if (!(error instanceof GameSetupError)) {
     return language === "hu" ? "Ismeretlen hiba történt." : "Unknown error.";
   }
@@ -226,6 +216,9 @@ function App() {
   const [isSetupPaused, setIsSetupPaused] = useState(false);
   const [isVoicePlaying, setIsVoicePlaying] = useState(false);
   const [isReconnecting, setIsReconnecting] = useState(false);
+  const [unheardQuestion, setUnheardQuestion] = useState<SetupQuestion | null>(
+    null,
+  );
   const [startError, setStartError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [players, setPlayers] = useState<number | null>(null);
@@ -346,6 +339,7 @@ function App() {
       return artistName;
     }
 
+    const questionLimit = createQuestionLimit();
     let questionKey: StaticVoiceLineKey = isRestart
       ? "restart_ask_artist"
       : "ask_artist";
@@ -353,6 +347,7 @@ function App() {
     while (true) {
       const artistAnswer = await askUntilValid({
         language,
+        onQuestionUnheard: setUnheardQuestion,
         onStatusChange: setSetupStatus,
         parseAnswer: parseTextAnswer,
         signal,
@@ -369,6 +364,7 @@ function App() {
       );
 
       if (artistName === null) {
+        questionLimit.countUnclear();
         questionKey = "artist_not_found";
         continue;
       }
@@ -377,6 +373,7 @@ function App() {
 
       const confirmation = await askUntilValid({
         language,
+        onQuestionUnheard: setUnheardQuestion,
         onStatusChange: setSetupStatus,
         parseAnswer: parseYesNo,
         signal,
@@ -388,6 +385,7 @@ function App() {
         return artistName;
       }
 
+      questionLimit.countUnclear();
       setArtist(null);
       questionKey = "ask_artist";
     }
@@ -431,6 +429,7 @@ function App() {
         const decadeAnswer = await runSetupStep("decade", () =>
           askUntilValid({
             language,
+            onQuestionUnheard: setUnheardQuestion,
             onStatusChange: setSetupStatus,
             parseAnswer: parseMusicPeriod,
             signal,
@@ -447,6 +446,7 @@ function App() {
         const genreAnswer = await runSetupStep("genre", () =>
           askUntilValid({
             language,
+            onQuestionUnheard: setUnheardQuestion,
             onStatusChange: setSetupStatus,
             parseAnswer: parseTextAnswer,
             signal,
@@ -472,6 +472,7 @@ function App() {
       };
     }
 
+    setUnheardQuestion(null);
     setSetupStatus("generating");
 
     const songRequestId = createRequestId();
@@ -496,7 +497,7 @@ function App() {
 
     setIsVoicePlaying(true);
 
-    const preparationVoicePromise = playSetupVoiceSafely(() =>
+    const preparationVoicePromise = playVoiceSafely(() =>
       playVoiceLine(language, preparationVoiceLineKey, signal),
     ).finally(() => setIsVoicePlaying(false));
 
@@ -549,7 +550,7 @@ function App() {
 
     setSetupStatus("speaking");
 
-    await playSetupVoiceSafely(() =>
+    await playVoiceSafely(() =>
       playVoiceInstruction(language, roundVoice, signal),
     );
 
@@ -561,6 +562,7 @@ function App() {
       const playerAnswer = await runSetupStep("player_count", () =>
         askUntilValid({
           language,
+          onQuestionUnheard: setUnheardQuestion,
           onStatusChange: setSetupStatus,
           parseAnswer: parsePlayerCount,
           signal,
@@ -602,7 +604,8 @@ function App() {
     setupAbortControllerRef.current = setupController;
     setIsSetupActive(true);
     setIsSetupPaused(false);
-    resumeVoicePlayback();
+    stopVoicePlayback();
+    stopSoundEffects();
     setDecade(null);
     setPlayers(null);
     setStartError(null);
@@ -616,7 +619,7 @@ function App() {
     try {
       await setup(setupController.signal);
     } catch (error) {
-      if (isSetupCancelled(error)) {
+      if (isCancelledError(error)) {
         return;
       }
 
@@ -631,7 +634,9 @@ function App() {
       setIsSetupActive(false);
       setIsSetupPaused(false);
       setSetupStatus("idle");
+      setUnheardQuestion(null);
       resumeVoicePlayback();
+      resumeSoundEffects();
     }
   }
 
@@ -650,7 +655,8 @@ function App() {
     setupAbortControllerRef.current = setupController;
     setIsSetupActive(true);
     setIsSetupPaused(false);
-    resumeVoicePlayback();
+    stopVoicePlayback();
+    stopSoundEffects();
     setCurrentRound(null);
     setIsRestoredGamePaused(false);
     setDecade(null);
@@ -664,7 +670,7 @@ function App() {
     try {
       await setupGame(setup.players, true, setupController.signal);
     } catch (error) {
-      if (isSetupCancelled(error)) {
+      if (isCancelledError(error)) {
         return;
       }
 
@@ -679,7 +685,9 @@ function App() {
       setIsSetupActive(false);
       setIsSetupPaused(false);
       setSetupStatus("idle");
+      setUnheardQuestion(null);
       resumeVoicePlayback();
+      resumeSoundEffects();
     }
   }
 
@@ -745,6 +753,7 @@ function App() {
           errorMessage={startError}
           isPaused={isSetupPaused}
           isReconnecting={isReconnecting}
+          unheardQuestion={unheardQuestion}
           isSetupActive={isSetupActive}
           isVoicePlaying={isVoicePlaying}
           language={language}

@@ -1,6 +1,7 @@
 import { transcribeAudio } from "../../api/speechApi";
 import { withConnectionRetry } from "../../api/withConnectionRetry";
 import { playVoiceInstruction, playVoiceLine } from "../../api/voiceApi";
+import { playVoiceSafely } from "../../audio/playVoiceSafely";
 import { recordAudio } from "../../audio/recordAudio";
 import {
   INITIAL_SPEECH_TIMEOUT_MS,
@@ -11,6 +12,7 @@ import type { AskAndTranscribeOptions } from "../../types/gameSetup";
 
 export async function askAndTranscribe({
   language,
+  onQuestionUnheard,
   onStatusChange,
   signal,
   transcriptionContext,
@@ -18,10 +20,16 @@ export async function askAndTranscribe({
 }: AskAndTranscribeOptions): Promise<string | null> {
   onStatusChange("speaking");
 
-  if (typeof voiceLineKey === "string") {
-    await playVoiceLine(language, voiceLineKey, signal);
-  } else {
-    await playVoiceInstruction(language, voiceLineKey, signal);
+  onQuestionUnheard(null);
+
+  const wasHeard = await playVoiceSafely(() =>
+    typeof voiceLineKey === "string"
+      ? playVoiceLine(language, voiceLineKey, signal)
+      : playVoiceInstruction(language, voiceLineKey, signal),
+  );
+
+  if (!wasHeard) {
+    onQuestionUnheard(voiceLineKey);
   }
 
   onStatusChange("recording");

@@ -1,6 +1,12 @@
 import { submitReplayDecision } from "../../api/replayApi";
 import { transcribeAudio } from "../../api/speechApi";
 import { playVoiceLine } from "../../api/voiceApi";
+import {
+  isConnectionError,
+  withConnectionRetry,
+} from "../../api/withConnectionRetry";
+import { playVoiceSafely } from "../../audio/playVoiceSafely";
+import { createQuestionLimit } from "../game-setup/questionLimit";
 import { openMicrophone, recordAudio } from "../../audio/recordAudio";
 import {
   INITIAL_SPEECH_TIMEOUT_MS,
@@ -27,6 +33,7 @@ export async function listenForReplayDecision(
   language: GameLanguage,
   signal?: AbortSignal,
 ): Promise<ReplayDecisionResponse> {
+  const questionLimit = createQuestionLimit();
   let microphonePromise = openMicrophone();
   microphonePromise.catch(() => undefined);
 
@@ -38,7 +45,9 @@ export async function listenForReplayDecision(
 
   try {
     while (true) {
-      await playVoiceLine(language, "ask_play_again", signal);
+      await playVoiceSafely(() =>
+        playVoiceLine(language, "ask_play_again", signal),
+      );
 
       const recording = await recordAudio({
         initialSpeechTimeoutMs: INITIAL_SPEECH_TIMEOUT_MS,
@@ -50,8 +59,11 @@ export async function listenForReplayDecision(
         stream: await microphonePromise,
       });
 
-      if (!recording.speechDetected || recording.audio === null) {
+      const { audio, speechDetected } = recording;
+
+      if (!speechDetected || audio === null) {
         logFailedReplayDecision("");
+        questionLimit.countSilent();
 
         if (recording.diagnostics.inputSilent) {
           closeMicrophone();
@@ -62,23 +74,33 @@ export async function listenForReplayDecision(
         continue;
       }
 
-      const transcript = await transcribeAudio(recording.audio, {
-        context: "replay_decision",
-        language,
-        signal,
-      });
+      const transcript = await withConnectionRetry(
+        () =>
+          transcribeAudio(audio, {
+            context: "replay_decision",
+            language,
+            signal,
+          }),
+        { signal },
+      );
 
       if (transcript.trim() === "") {
         logFailedReplayDecision(transcript);
+        questionLimit.countSilent();
         continue;
       }
 
       try {
-        return await submitReplayDecision(transcript, signal);
+        return await withConnectionRetry(
+          () => submitReplayDecision(transcript, signal),
+          { signal },
+        );
       } catch (error) {
-        if (signal?.aborted) {
+        if (signal?.aborted || isConnectionError(error)) {
           throw error;
         }
+
+        questionLimit.countUnclear();
       }
     }
   } finally {

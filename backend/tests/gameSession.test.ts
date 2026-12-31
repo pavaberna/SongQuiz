@@ -287,16 +287,19 @@ describe("game commands", () => {
       expect((await startNextRound()).currentRound).toEqual(currentRound);
     }));
 
-  it("can be replayed only after it is finished", () =>
+  it("can be replayed even after the server deleted it", () =>
     asPlayer(async () => {
       await saveCurrentGameSession(createSession([createSong("A", "B")]));
-      await expect(handleReplayDecision("igen")).rejects.toThrow("finished");
       await finishGame();
-
-      expect(await handleReplayDecision("Igen!")).toMatchObject({
+      expect(await handleReplayDecision("Igen!")).toEqual({
         decision: "replay",
-        setup: { players: 1, language: "hu", mode: "classic" },
       });
+
+      await endGame();
+      expect(await handleReplayDecision("Igen!")).toEqual({
+        decision: "replay",
+      });
+      await expect(handleReplayDecision("talán")).rejects.toThrow("Unknown");
     }));
 
   it("deletes the game when it ends", () =>

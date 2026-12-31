@@ -14,6 +14,7 @@ import { StartGameButton } from "../../components/ui/StartGameButton";
 import type { GameSetupProps, GameSetupStatus } from "../../types/gameSetup";
 import { GameControls } from "../gameplay/GameControls";
 import { ManualSetupForm } from "./ManualSetupForm";
+import { getSetupQuestionText } from "./setupQuestionText";
 
 const textByLanguage = {
   hu: {
@@ -70,6 +71,7 @@ export function GameSetup({
   initialManualPlayers,
   isPaused,
   isReconnecting,
+  unheardQuestion,
   isSetupActive,
   isVoicePlaying,
   language,
@@ -103,7 +105,11 @@ export function GameSetup({
     decade !== null ||
     genre !== null ||
     artist !== null;
-  const isInitialScreen = !hasSetupStarted && errorMessage === null;
+  const isInitialScreen = !hasSetupStarted;
+  const unheardQuestionText =
+    unheardQuestion === null
+      ? null
+      : getSetupQuestionText(language, unheardQuestion);
 
   return (
     <main className="song-screen flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-5 text-white sm:px-8 sm:py-6">
@@ -174,6 +180,12 @@ export function GameSetup({
                 : text.classicModeHint}
             </p>
           </div>
+        )}
+
+        {unheardQuestionText !== null && !isSpeaking && (
+          <p className="max-w-[480px] text-xl font-black text-white">
+            {unheardQuestionText}
+          </p>
         )}
 
         {isSpeaking ? (

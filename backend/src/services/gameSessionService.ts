@@ -13,7 +13,6 @@ import type {
   GameCommand,
   HandleGameCommandResult,
   GameLeaderboardEntry,
-  ReplayGameSetup,
   ReplayDecisionResult,
 } from "../types/game";
 import { readCurrentSongList } from "./songListStore";
@@ -757,20 +756,6 @@ export async function handleGameCommand(
   }
 }
 
-export async function prepareReplay(): Promise<ReplayGameSetup> {
-  const session = await readCurrentGameSession();
-
-  if (session.status !== "finished") {
-    throw new Error("Only a finished game can be replayed.");
-  }
-
-  return {
-    players: session.players.length,
-    language: session.language,
-    mode: session.mode ?? "classic",
-  };
-}
-
 export async function handleReplayDecision(
   rawAnswer: string,
 ): Promise<ReplayDecisionResult> {
@@ -783,10 +768,8 @@ export async function handleReplayDecision(
     transcript: rawAnswer,
   });
 
-  const setup = await prepareReplay();
-
   if (decision === "replay") {
-    return { decision: "replay", setup };
+    return { decision: "replay" };
   }
 
   if (decision === "end") {

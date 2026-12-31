@@ -27,7 +27,6 @@ import {
   submitAnswer,
   getGameSummary,
   handleGameCommand,
-  prepareReplay,
   handleReplayDecision,
 } from "./services/gameSessionService";
 import { replaceUnplayableSong } from "./services/songReplacementService";
@@ -1070,20 +1069,6 @@ app.post("/api/dev/voice-line-audio-preview", async (req, res) => {
     res.setHeader("Content-Type", speech.contentType);
     res.setHeader("X-Voice-Cache", "MISS");
     res.send(speech.audioBuffer);
-  } catch (error) {
-    sendServerError(res, error);
-  }
-});
-
-app.post("/api/dev/play-again", async (req, res) => {
-  try {
-    const setup = await prepareReplay();
-
-    const voice: GameVoiceInstruction = {
-      key: "restart_ask_decade",
-    };
-
-    res.json({ setup, voice });
   } catch (error) {
     sendServerError(res, error);
   }

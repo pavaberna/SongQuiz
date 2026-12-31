@@ -18,6 +18,10 @@ import {
   isConnectionError,
   withConnectionRetry,
 } from "../../api/withConnectionRetry";
+import { isCancelledError, playVoiceSafely } from "../../audio/playVoiceSafely";
+import { UNHEARD_VOICE_READING_MS } from "../../config/waiting";
+import { wait } from "../../utils/wait";
+import { NobodyAnsweredError } from "../game-setup/questionLimit";
 import { MicrophoneTimeoutError } from "../../audio/microphoneTimeoutError";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import {
@@ -39,7 +43,6 @@ import { GameControls } from "./GameControls";
 import {
   saveGameError,
 } from "../../services/gameLogStore";
-import { startPlayAgain } from "../../api/replayApi";
 import { AppHeader } from "../../components/layout/AppHeader";
 import { GameEndControls } from "./GameEndControls";
 import { GameResultsTable } from "./GameResultsTable";
@@ -68,6 +71,9 @@ const textByLanguage = {
     replacingSong: "Ez a dal nem játszható le, jön egy másik.",
     playbackFailed: "A zenét most nem sikerült lejátszani.",
     connectionLost: "Nincs kapcsolat a szerverrel.",
+    nextPlayer: "Következő játékos",
+    replayQuestionFailed:
+      "Most nem értem a választ. A gombokkal indíthatsz új játékot vagy léphetsz ki.",
     microphoneRetry: "Nem hallom a mikrofont. Mondd be újra a választ!",
     microphoneSilent:
       "Nem hallom a mikrofont. Ellenőrizd, hogy a jó mikrofon van-e kiválasztva (telefon, autó vagy fülhallgató), majd a Folytatás gombbal válaszolhatsz újra. Pontot nem vesztettél.",
@@ -106,6 +112,9 @@ const textByLanguage = {
     replacingSong: "This song cannot be played, here comes another one.",
     playbackFailed: "The music could not be played right now.",
     connectionLost: "There is no connection to the server.",
+    nextPlayer: "Next player",
+    replayQuestionFailed:
+      "I cannot understand the answer right now. Use the buttons to start a new game or to exit.",
     microphoneRetry: "I can't hear the microphone. Please say your answer again!",
     microphoneSilent:
       "I can't hear the microphone. Check that the right one is selected (phone, car or headset), then press Resume to answer again. You have not lost any points.",
@@ -177,7 +186,10 @@ export function Gameplay({
   const replacementAbortControllerRef = useRef<AbortController | null>(null);
   const replacementCountRef = useRef({ count: 0, turn: "" });
 
-  useWakeLock(!isPaused && (phase !== "finished" || !settings.manualSetup));
+  const [isAskingReplay, setIsAskingReplay] = useState(false);
+  const [nextPlayerId, setNextPlayerId] = useState<number | null>(null);
+
+  useWakeLock(phase === "finished" ? isAskingReplay : !isPaused);
 
   const youtubeId = currentRound.currentSong.youtubeId;
   const playbackId = [
@@ -360,6 +372,7 @@ export function Gameplay({
     cancelSongReplacement();
     stopVoicePlayback();
     stopSoundEffects();
+    setIsPaused(true);
     setIsCommandPending(true);
 
     try {
@@ -372,31 +385,23 @@ export function Gameplay({
     }
   }
 
-  function isCancelledError(error: unknown): boolean {
-    return (
-      error instanceof Error &&
-      (error.message === "Audio recording was cancelled." ||
-        error.name === "AbortError")
-    );
-  }
-
   async function handleControlCommand(command: GameCommand): Promise<void> {
     const previousPausedState = isPaused;
+
+    if (command === "end") {
+      await handleHome();
+      return;
+    }
 
     setGameplayError(null);
     setIsCommandPending(true);
 
-    if (command === "pause" || command === "finish" || command === "end") {
+    if (command === "pause" || command === "finish") {
       cancelAnswerRecording();
     }
 
-    if (command === "finish" || command === "end") {
+    if (command === "finish") {
       cancelSongReplacement();
-    }
-
-    if (command === "end") {
-      cancelReplayDecision();
-      setIsPaused(true);
     }
 
     try {
@@ -423,7 +428,7 @@ export function Gameplay({
           const pendingAnswer = answerResponseRef.current;
           const continuation =
             pendingAnswer === null
-              ? startNextRound()
+              ? startNextRound(createAnswerSignal())
               : continueAfterAnswer(pendingAnswer, createAnswerSignal());
 
           void continuation.catch((error: unknown) => {
@@ -458,15 +463,9 @@ export function Gameplay({
   ): Promise<void> {
     setAnswerNotice(reason);
 
-    try {
-      await playVoiceLine(language, `${reason}_retry`, signal);
-    } catch (error) {
-      if (signal.aborted) {
-        throw error;
-      }
-
-      console.error("The answer retry line could not be played.", error);
-    }
+    await playVoiceSafely(() =>
+      playVoiceLine(language, `${reason}_retry`, signal),
+    );
   }
 
   async function handleClipComplete(
@@ -534,7 +533,13 @@ export function Gameplay({
       });
     }
 
-    await playVoiceInstruction(language, response.voice, signal);
+    const wasHeard = await playVoiceSafely(() =>
+      playVoiceInstruction(language, response.voice, signal),
+    );
+
+    if (!wasHeard) {
+      await wait(UNHEARD_VOICE_READING_MS, signal);
+    }
 
     if (response.result.session.status === "finished") {
       await showGameSummary();
@@ -544,7 +549,7 @@ export function Gameplay({
     await startNextRound(signal);
   }
 
-  async function startNextRound(signal?: AbortSignal) {
+  async function startNextRound(signal: AbortSignal) {
     const response = await withConnectionRetry(() => startRound(signal), {
       signal,
     });
@@ -555,7 +560,19 @@ export function Gameplay({
       throw new Error("The next round could not be started.");
     }
 
-    await playVoiceInstruction(language, nextRoundVoice);
+    const wasHeard = await playVoiceSafely(() =>
+      playVoiceInstruction(language, nextRoundVoice, signal),
+    );
+
+    if (!wasHeard) {
+      setNextPlayerId(nextRound.currentPlayer.id);
+
+      try {
+        await wait(UNHEARD_VOICE_READING_MS, signal);
+      } finally {
+        setNextPlayerId(null);
+      }
+    }
 
     setAnswerResponse(null);
     answerResponseRef.current = null;
@@ -569,62 +586,61 @@ export function Gameplay({
     cancelReplayDecision();
 
     const replayController = new AbortController();
+    const { signal } = replayController;
     replayAbortControllerRef.current = replayController;
 
-    const response = await getGameSummary();
+    const response = await withConnectionRetry(getGameSummary, { signal });
     setGameSummary(response.summary);
     setPhase("finished");
+    setGameplayError(null);
+    setIsAskingReplay(true);
 
     try {
-      await playVoiceInstruction(
-        language,
-        response.voice,
-        replayController.signal,
+      await playVoiceSafely(() =>
+        playVoiceInstruction(language, response.voice, signal),
       );
+
       if (settings.manualSetup) {
         return;
       }
 
-      const replayResponse = await listenForReplayDecision(
-        language,
-        replayController.signal,
-      );
+      const replayResponse = await listenForReplayDecision(language, signal);
 
       if (replayResponse.result.decision === "replay") {
-        await onReplay(replayResponse.result.setup);
+        await onReplay({
+          language,
+          players: response.summary.leaderboard.length,
+        });
         return;
       }
 
-      await playVoiceLine(
-        language,
-        replayResponse.voice.key,
-        replayController.signal,
+      await playVoiceSafely(() =>
+        playVoiceLine(language, replayResponse.voice.key, signal),
       );
       onGameEnd();
     } catch (error) {
-      if (!isCancelledError(error)) {
-        handleGameplayFailure(error);
+      if (isCancelledError(error) || error instanceof NobodyAnsweredError) {
+        return;
       }
+
+      saveGameError(error, "gameplay");
+      setGameplayError(text.replayQuestionFailed);
     } finally {
       if (replayAbortControllerRef.current === replayController) {
         replayAbortControllerRef.current = null;
+        setIsAskingReplay(false);
       }
     }
   }
 
   async function handlePlayAgain(): Promise<void> {
+    if (gameSummary === null) {
+      return;
+    }
+
     cancelReplayDecision();
     setGameplayError(null);
-    setIsCommandPending(true);
-
-    try {
-      const setup = await startPlayAgain();
-      await onReplay(setup);
-    } catch (error) {
-      handleGameplayFailure(error);
-    } finally {
-      setIsCommandPending(false);
-    }
+    await onReplay({ language, players: gameSummary.leaderboard.length });
   }
 
   return (
@@ -712,6 +728,12 @@ export function Gameplay({
                 : answerNotice === "scoring"
                   ? text.scoring
                   : text.answering}
+          </p>
+        )}
+
+        {nextPlayerId !== null && (
+          <p className="w-full max-w-[480px] rounded-full border border-cyan-400/30 bg-cyan-950/30 px-4 py-2 text-center text-sm font-bold text-cyan-100">
+            {text.nextPlayer}: {nextPlayerId}
           </p>
         )}
 

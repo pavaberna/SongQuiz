@@ -32,6 +32,7 @@ export type GameSetupProps = {
   initialManualPlayers: number | null;
   isPaused: boolean;
   isReconnecting: boolean;
+  unheardQuestion: SetupQuestion | null;
   isSetupActive: boolean;
   language: GameLanguage;
   isVoicePlaying: boolean;
@@ -49,11 +50,14 @@ export type GameSetupProps = {
   settings: GameSettings;
 };
 
+export type SetupQuestion = StaticVoiceLineKey | VoiceInstruction;
+
 export type AskAndTranscribeOptions = {
   language: GameLanguage;
+  onQuestionUnheard: (question: SetupQuestion | null) => void;
   onStatusChange: (status: GameSetupStatus) => void;
   signal?: AbortSignal;
-  voiceLineKey: StaticVoiceLineKey | VoiceInstruction;
+  voiceLineKey: SetupQuestion;
   transcriptionContext: SetupTranscriptionContext;
 };
 

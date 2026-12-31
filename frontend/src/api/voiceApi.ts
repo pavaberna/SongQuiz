@@ -4,7 +4,7 @@ import { API_BASE_URL } from "./apiConfig";
 import type { ApiErrorResponse } from "../types/api";
 import { apiFetch } from "./apiFetch";
 import { watchAudioProgress } from "../audio/watchAudioProgress";
-import { VOICE_STALL_MS } from "../config/waiting";
+import { VOICE_REQUEST_TIMEOUT_MS, VOICE_STALL_MS } from "../config/waiting";
 
 let voiceAudio: HTMLAudioElement | null = null;
 let activeVoiceAudio: HTMLAudioElement | null = null;
@@ -148,18 +148,22 @@ export async function playVoiceInstruction(
 ): Promise<void> {
   const url = new URL("/api/dev/voice-line-audio-preview", API_BASE_URL);
 
-  const response = await apiFetch(url, {
-    body: JSON.stringify({
-      key: instruction.key,
-      params: "params" in instruction ? instruction.params : undefined,
-      language,
-    }),
-    headers: {
-      "Content-Type": "application/json",
+  const response = await apiFetch(
+    url,
+    {
+      body: JSON.stringify({
+        key: instruction.key,
+        params: "params" in instruction ? instruction.params : undefined,
+        language,
+      }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      signal,
     },
-    method: "POST",
-    signal,
-  });
+    VOICE_REQUEST_TIMEOUT_MS,
+  );
 
   if (!response.ok) {
     const errorData = (await response

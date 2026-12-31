@@ -3,11 +3,10 @@ import type { GameLanguage } from "./language";
 export type ReplaySetup = {
   players: number;
   language: GameLanguage;
-  mode?: "classic" | "artist";
 };
 
 export type ReplayDecisionResult =
-  | { decision: "replay"; setup: ReplaySetup }
+  | { decision: "replay" }
   | { decision: "end"; result: { deleted: boolean } };
 
 export type ReplayVoiceInstruction = {
