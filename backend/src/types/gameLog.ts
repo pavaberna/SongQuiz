@@ -124,6 +124,9 @@ export type AnswerRecordingInfo = {
   audioBytes: number;
   microphoneLabel: string;
   device: string;
+  attempt?: number;
+  earlySound?: boolean;
+  inputSilent?: boolean;
 };
 
 export type AnswerLogEntry = {

@@ -9,6 +9,7 @@ export type StaticVoiceLineKey =
   | "explain_rules"
   | "game_starting_soon"
   | "setup_retry"
+  | "microphone_retry"
   | "ask_play_again"
   | "restart_ask_decade"
   | "game_stopped"

@@ -4,7 +4,10 @@ import { Button } from "../../components/ui/Button";
 import { SongPlayer } from "./SongPlayer";
 import type { SubmitAudioAnswerResponse } from "../../types/answer";
 import type { GameplayPhase, GameplayProps } from "../../types/gameplay";
-import { recordAndSubmitAnswer } from "./recordAndSubmitAnswer";
+import {
+  MicrophoneSilentError,
+  recordAndSubmitAnswer,
+} from "./recordAndSubmitAnswer";
 import {
   pauseVoicePlayback,
   playVoiceInstruction,
@@ -42,6 +45,9 @@ const textByLanguage = {
     cover: "Találd el a zenét!",
     manualPlay: "Koppints a zene indításához.",
     answering: "Mondd az előadót és a dal címét!",
+    microphoneRetry: "Nem hallom a mikrofont. Mondd be újra a választ!",
+    microphoneSilent:
+      "Nem hallom a mikrofont. Ellenőrizd, hogy a jó mikrofon van-e kiválasztva (telefon, autó vagy fülhallgató), majd a Folytatás gombbal válaszolhatsz újra. Pontot nem vesztettél.",
     correctAnswer: "Helyes válasz",
     points: "Pontok",
     recognizedAnswer: "Felismert válasz",
@@ -68,6 +74,9 @@ const textByLanguage = {
     cover: "Guess the song!",
     manualPlay: "Tap to start the song.",
     answering: "Say the artist and song title!",
+    microphoneRetry: "I can't hear the microphone. Please say your answer again!",
+    microphoneSilent:
+      "I can't hear the microphone. Check that the right one is selected (phone, car or headset), then press Resume to answer again. You have not lost any points.",
     correctAnswer: "Correct answer",
     points: "Points",
     recognizedAnswer: "Recognized answer",
@@ -112,6 +121,7 @@ export function Gameplay({
   );
   const [gameSummary, setGameSummary] = useState<GameSummary | null>(null);
   const [isPaused, setIsPaused] = useState(initiallyPaused);
+  const [isMicrophoneRetry, setIsMicrophoneRetry] = useState(false);
   const [isCommandPending, setIsCommandPending] = useState(false);
 
   const activePlaybackIdRef = useRef<string | null>(null);
@@ -202,7 +212,11 @@ export function Gameplay({
 
     saveGameError(error, "gameplay");
 
-    pauseGameplay(`${message} ${text.interrupted}`);
+    pauseGameplay(
+      error instanceof MicrophoneSilentError
+        ? text.microphoneSilent
+        : `${message} ${text.interrupted}`,
+    );
 
     void sendGameCommand("pause").catch((pauseError: unknown) => {
       console.error("The server-side game could not be paused.", pauseError);
@@ -302,6 +316,20 @@ export function Gameplay({
     }
   }
 
+  async function askToRepeatAnswer(signal: AbortSignal): Promise<void> {
+    setIsMicrophoneRetry(true);
+
+    try {
+      await playVoiceLine(language, "microphone_retry", signal);
+    } catch (error) {
+      if (signal.aborted) {
+        throw error;
+      }
+
+      console.error("The microphone retry line could not be played.", error);
+    }
+  }
+
   async function handleClipComplete(
     completedPlaybackId: string,
     isResumingAnswer = false,
@@ -319,11 +347,16 @@ export function Gameplay({
 
     answeringPlaybackIdRef.current = completedPlaybackId;
     setGameplayError(null);
+    setIsMicrophoneRetry(false);
     setPhase("answering");
 
     try {
       const answerSignal = createAnswerSignal();
-      const response = await recordAndSubmitAnswer(answerSignal);
+      const response = await recordAndSubmitAnswer({
+        language,
+        onMicrophoneRetry: () => askToRepeatAnswer(answerSignal),
+        signal: answerSignal,
+      });
 
       answerResponseRef.current = response;
       setAnswerResponse(response);
@@ -511,7 +544,7 @@ export function Gameplay({
 
         {phase === "answering" && (
           <p className="w-full max-w-[480px] rounded-full border border-fuchsia-400/30 bg-fuchsia-950/30 px-4 py-2 text-center text-sm font-bold uppercase tracking-[0.16em] text-fuchsia-100">
-            {text.answering}
+            {isMicrophoneRetry ? text.microphoneRetry : text.answering}
           </p>
         )}
 

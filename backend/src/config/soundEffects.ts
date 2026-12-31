@@ -41,7 +41,7 @@ export const soundEffectFiles = {
   ],
   intro: ["intro.mp3"],
   microphone_off: ["mikrofonki.mp3"],
-  microphone_on: ["mikrofonbe.mp3"],
+  microphone_on: ["mikrofonbe-rovid.mp3"],
   results: ["drum-roll.mp3"],
 } as const;
 

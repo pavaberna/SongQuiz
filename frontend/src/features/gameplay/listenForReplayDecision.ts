@@ -27,8 +27,14 @@ export async function listenForReplayDecision(
   language: GameLanguage,
   signal?: AbortSignal,
 ): Promise<ReplayDecisionResponse> {
-  const microphonePromise = openMicrophone();
+  let microphonePromise = openMicrophone();
   microphonePromise.catch(() => undefined);
+
+  function closeMicrophone(): void {
+    void microphonePromise
+      .then((stream) => stream.getTracks().forEach((track) => track.stop()))
+      .catch(() => undefined);
+  }
 
   try {
     while (true) {
@@ -46,6 +52,13 @@ export async function listenForReplayDecision(
 
       if (!recording.speechDetected || recording.audio === null) {
         logFailedReplayDecision("");
+
+        if (recording.diagnostics.inputSilent) {
+          closeMicrophone();
+          microphonePromise = openMicrophone();
+          microphonePromise.catch(() => undefined);
+        }
+
         continue;
       }
 
@@ -69,8 +82,6 @@ export async function listenForReplayDecision(
       }
     }
   } finally {
-    void microphonePromise
-      .then((stream) => stream.getTracks().forEach((track) => track.stop()))
-      .catch(() => undefined);
+    closeMicrophone();
   }
 }

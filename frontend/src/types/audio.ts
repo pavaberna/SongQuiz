@@ -17,6 +17,8 @@ export type RecordingDiagnostics = {
   maxLevel: number;
   audioBytes: number;
   microphoneLabel: string;
+  earlySound: boolean;
+  inputSilent: boolean;
 };
 
 export type AudioRecordingResult = {
@@ -27,4 +29,5 @@ export type AudioRecordingResult = {
 
 export type AnswerRecordingInfo = RecordingDiagnostics & {
   device: string;
+  attempt: number;
 };

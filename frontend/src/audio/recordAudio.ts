@@ -1,4 +1,7 @@
-import { SPEECH_LEVEL_THRESHOLD } from "../config/audioRecording";
+import {
+  MICROPHONE_SOUND_ECHO_GUARD_MS,
+  SPEECH_LEVEL_THRESHOLD,
+} from "../config/audioRecording";
 import type {
   AudioRecordingResult,
   RecordAudioOptions,
@@ -10,6 +13,7 @@ const AUDIO_MIME_TYPE = "audio/webm";
 const LEVEL_BLOCK_SAMPLES = 2048;
 const MAX_ANALYSER_SAMPLES = 32768;
 const AUDIO_MONITOR_INTERVAL_MS = 50;
+const AUDIO_CONTEXT_RESUME_TIMEOUT_MS = 500;
 let recordingAudioContext: AudioContext | null = null;
 
 function getRecordingAudioContext(): AudioContext {
@@ -23,10 +27,30 @@ function getRecordingAudioContext(): AudioContext {
   return recordingAudioContext;
 }
 
+function discardRecordingAudioContext(): void {
+  const audioContext = recordingAudioContext;
+
+  recordingAudioContext = null;
+  void audioContext?.close().catch(() => undefined);
+}
+
+async function resumeAudioContext(audioContext: AudioContext): Promise<void> {
+  if (audioContext.state === "running") {
+    return;
+  }
+
+  await Promise.race([
+    audioContext.resume().catch(() => undefined),
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, AUDIO_CONTEXT_RESUME_TIMEOUT_MS);
+    }),
+  ]);
+}
+
 export function unlockAudioRecording(): void {
   const audioContext = getRecordingAudioContext();
 
-  if (audioContext.state === "suspended") {
+  if (audioContext.state !== "running") {
     void audioContext.resume().catch(() => undefined);
   }
 }
@@ -72,6 +96,9 @@ export async function recordAudio(
     speechDetectionDelayMs = 0,
     stream: providedStream,
   } = options;
+  const detectionDelayMs = playMicrophoneOnSound
+    ? Math.max(speechDetectionDelayMs, MICROPHONE_SOUND_ECHO_GUARD_MS)
+    : speechDetectionDelayMs;
 
   assertRecordingSupported();
 
@@ -92,6 +119,8 @@ export async function recordAudio(
   let recorderStartedAt = performance.now();
   let firstSpeechAt: number | null = null;
   let maxLevel = 0;
+  let earlySound = false;
+  let inputSilent = false;
   const getDiagnostics = (audioBytes: number): RecordingDiagnostics => ({
     microphoneOpenMs,
     microphoneOpenedEarly: providedStream !== undefined,
@@ -101,6 +130,8 @@ export async function recordAudio(
     maxLevel: Math.round(maxLevel * 1000) / 1000,
     audioBytes,
     microphoneLabel: (stream.getAudioTracks()[0]?.label ?? "").slice(0, 80),
+    earlySound,
+    inputSilent,
   });
 
   const chunks: Blob[] = [];
@@ -118,178 +149,197 @@ export async function recordAudio(
     recorder.start();
     recorderStartedAt = performance.now();
 
-    if (playMicrophoneOnSound) {
-      await playSoundEffectSafely("microphone_on", { signal });
-    }
-
     const audioContext = getRecordingAudioContext();
     const source = audioContext.createMediaStreamSource(stream);
     const analyser = audioContext.createAnalyser();
     analyser.fftSize = MAX_ANALYSER_SAMPLES;
-    const audioSamples = new Uint8Array(analyser.fftSize);
+    const audioSamples = new Float32Array(analyser.fftSize);
 
     source.connect(analyser);
 
-    if (audioContext.state === "suspended") {
-      await audioContext.resume();
-    }
+    const audioContextReady = resumeAudioContext(audioContext);
+    let listeningStartedAt: number | null = null;
 
-    return await new Promise<AudioRecordingResult>((resolve, reject) => {
-      let monitorIntervalId: number | null = null;
-      let lastCheckAt = performance.now();
-      let speechDetected = false;
-      let lastSpeechAt: number | null = null;
-      const recordingStartedAt = performance.now();
+    const recordingResult = new Promise<AudioRecordingResult>(
+      (resolve, reject) => {
+        let lastCheckAt = performance.now();
+        let speechDetected = false;
+        let lastSpeechAt: number | null = null;
+        let signalReceived = false;
 
-      function stopRecorder(): void {
-        if (recorder.state !== "inactive") {
-          recorder.stop();
+        const monitorIntervalId = window.setInterval(
+          monitorAudio,
+          AUDIO_MONITOR_INTERVAL_MS,
+        );
+
+        function stopRecorder(): void {
+          if (recorder.state !== "inactive") {
+            recorder.stop();
+          }
         }
-      }
 
-      function handleAbort(): void {
-        stopRecorder();
-      }
+        function handleContextStateChange(): void {
+          void resumeAudioContext(audioContext);
+        }
 
-      function cleanUp(): void {
-        if (monitorIntervalId !== null) {
+        function cleanUp(): void {
           window.clearInterval(monitorIntervalId);
+          signal?.removeEventListener("abort", stopRecorder);
+          audioContext.removeEventListener(
+            "statechange",
+            handleContextStateChange,
+          );
+          source.disconnect();
+          analyser.disconnect();
         }
 
-        signal?.removeEventListener("abort", handleAbort);
-        source.disconnect();
-        analyser.disconnect();
-      }
+        function getCurrentAudioLevel(
+          millisecondsSinceLastCheck: number,
+        ): number {
+          analyser.getFloatTimeDomainData(audioSamples);
 
-      function getCurrentAudioLevel(millisecondsSinceLastCheck: number): number {
-        analyser.getByteTimeDomainData(audioSamples);
-
-        const samplesSinceLastCheck = Math.round(
-          (millisecondsSinceLastCheck / 1000) * audioContext.sampleRate,
-        );
-        const checkedSampleCount = Math.min(
-          audioSamples.length,
-          Math.max(LEVEL_BLOCK_SAMPLES, samplesSinceLastCheck),
-        );
-        let loudestBlockLevel = 0;
-
-        for (
-          let blockEnd = audioSamples.length;
-          blockEnd - LEVEL_BLOCK_SAMPLES >=
-          audioSamples.length - checkedSampleCount;
-          blockEnd -= LEVEL_BLOCK_SAMPLES
-        ) {
-          let squaredSampleTotal = 0;
+          const samplesSinceLastCheck = Math.round(
+            (millisecondsSinceLastCheck / 1000) * audioContext.sampleRate,
+          );
+          const checkedSampleCount = Math.min(
+            audioSamples.length,
+            Math.max(LEVEL_BLOCK_SAMPLES, samplesSinceLastCheck),
+          );
+          let loudestBlockLevel = 0;
 
           for (
-            let index = blockEnd - LEVEL_BLOCK_SAMPLES;
-            index < blockEnd;
-            index++
+            let blockEnd = audioSamples.length;
+            blockEnd - LEVEL_BLOCK_SAMPLES >=
+            audioSamples.length - checkedSampleCount;
+            blockEnd -= LEVEL_BLOCK_SAMPLES
           ) {
-            const centeredSample = (audioSamples[index] - 128) / 128;
-            squaredSampleTotal += centeredSample * centeredSample;
+            let squaredSampleTotal = 0;
+
+            for (
+              let index = blockEnd - LEVEL_BLOCK_SAMPLES;
+              index < blockEnd;
+              index++
+            ) {
+              squaredSampleTotal += audioSamples[index] * audioSamples[index];
+            }
+
+            loudestBlockLevel = Math.max(
+              loudestBlockLevel,
+              Math.sqrt(squaredSampleTotal / LEVEL_BLOCK_SAMPLES),
+            );
           }
 
-          loudestBlockLevel = Math.max(
-            loudestBlockLevel,
-            Math.sqrt(squaredSampleTotal / LEVEL_BLOCK_SAMPLES),
+          return loudestBlockLevel;
+        }
+
+        function monitorAudio(): void {
+          const currentTime = performance.now();
+          const currentAudioLevel = getCurrentAudioLevel(
+            currentTime - lastCheckAt,
           );
+          const isLoud = currentAudioLevel >= SPEECH_LEVEL_THRESHOLD;
+          lastCheckAt = currentTime;
+          maxLevel = Math.max(maxLevel, currentAudioLevel);
+          signalReceived ||= currentAudioLevel > 0;
+
+          if (listeningStartedAt === null) {
+            earlySound ||= isLoud;
+            return;
+          }
+
+          const elapsedTime = currentTime - listeningStartedAt;
+
+          if (isLoud && elapsedTime < detectionDelayMs) {
+            earlySound = true;
+          } else if (isLoud) {
+            speechDetected = true;
+            lastSpeechAt = currentTime;
+            firstSpeechAt ??= currentTime;
+          }
+
+          const initialSpeechTimeExpired =
+            !speechDetected && elapsedTime >= initialSpeechTimeoutMs;
+          const silenceAfterSpeechExpired =
+            speechDetected &&
+            lastSpeechAt !== null &&
+            currentTime - lastSpeechAt >= silenceAfterSpeechMs;
+          const maximumDurationExpired = elapsedTime >= maximumDurationMs;
+
+          if (
+            initialSpeechTimeExpired ||
+            silenceAfterSpeechExpired ||
+            maximumDurationExpired
+          ) {
+            stopRecorder();
+          }
         }
 
-        return loudestBlockLevel;
-      }
+        recorder.addEventListener(
+          "stop",
+          () => {
+            cleanUp();
 
-      function monitorAudio(): void {
-        const currentTime = performance.now();
-        const elapsedTime = currentTime - recordingStartedAt;
-        const currentAudioLevel = getCurrentAudioLevel(currentTime - lastCheckAt);
-        lastCheckAt = currentTime;
-        maxLevel = Math.max(maxLevel, currentAudioLevel);
+            if (signal?.aborted) {
+              reject(new Error("Audio recording was cancelled."));
+              return;
+            }
 
-        if (
-          elapsedTime >= speechDetectionDelayMs &&
-          currentAudioLevel >= SPEECH_LEVEL_THRESHOLD
-        ) {
-          speechDetected = true;
-          lastSpeechAt = currentTime;
-          firstSpeechAt ??= currentTime;
-        }
+            const track = stream.getAudioTracks()[0];
 
-        const initialSpeechTimeExpired =
-          !speechDetected && elapsedTime >= initialSpeechTimeoutMs;
-        const silenceAfterSpeechExpired =
-          speechDetected &&
-          lastSpeechAt !== null &&
-          currentTime - lastSpeechAt >= silenceAfterSpeechMs;
-        const maximumDurationExpired = elapsedTime >= maximumDurationMs;
+            inputSilent =
+              !speechDetected &&
+              (!signalReceived ||
+                track === undefined ||
+                track.muted ||
+                track.readyState === "ended");
 
-        if (
-          initialSpeechTimeExpired ||
-          silenceAfterSpeechExpired ||
-          maximumDurationExpired
-        ) {
+            if (inputSilent) {
+              discardRecordingAudioContext();
+            }
+
+            const audio = new Blob(chunks, { type: AUDIO_MIME_TYPE });
+
+            if (speechDetected && audio.size === 0) {
+              reject(new Error("No audio was recorded."));
+              return;
+            }
+
+            resolve({
+              audio: audio.size > 0 ? audio : null,
+              speechDetected,
+              diagnostics: getDiagnostics(audio.size),
+            });
+          },
+          { once: true },
+        );
+
+        recorder.addEventListener(
+          "error",
+          () => {
+            cleanUp();
+            reject(new Error("Audio recording failed."));
+          },
+          { once: true },
+        );
+
+        audioContext.addEventListener("statechange", handleContextStateChange);
+        signal?.addEventListener("abort", stopRecorder, { once: true });
+
+        if (signal?.aborted) {
           stopRecorder();
         }
-      }
+      },
+    );
+    recordingResult.catch(() => undefined);
 
-      recorder.addEventListener(
-        "stop",
-        () => {
-          cleanUp();
+    if (playMicrophoneOnSound) {
+      await playSoundEffectSafely("microphone_on", { signal });
+    }
 
-          if (signal?.aborted) {
-            reject(new Error("Audio recording was cancelled."));
-            return;
-          }
+    await audioContextReady;
+    listeningStartedAt = performance.now();
 
-          if (!speechDetected) {
-            resolve({
-              audio: null,
-              speechDetected: false,
-              diagnostics: getDiagnostics(0),
-            });
-            return;
-          }
-
-          if (chunks.length === 0) {
-            reject(new Error("No audio was recorded."));
-            return;
-          }
-
-          const audio = new Blob(chunks, { type: AUDIO_MIME_TYPE });
-
-          resolve({
-            audio,
-            speechDetected: true,
-            diagnostics: getDiagnostics(audio.size),
-          });
-        },
-        { once: true },
-      );
-
-      recorder.addEventListener(
-        "error",
-        () => {
-          cleanUp();
-          reject(new Error("Audio recording failed."));
-        },
-        { once: true },
-      );
-
-      monitorIntervalId = window.setInterval(
-        monitorAudio,
-        AUDIO_MONITOR_INTERVAL_MS,
-      );
-
-      signal?.addEventListener("abort", handleAbort, {
-        once: true,
-      });
-
-      if (signal?.aborted) {
-        handleAbort();
-        return;
-      }
-    });
+    return await recordingResult;
   } finally {
     if (recorder.state !== "inactive") {
       recorder.stop();

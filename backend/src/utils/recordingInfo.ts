@@ -41,5 +41,12 @@ export function parseRecordingInfo(raw: unknown): AnswerRecordingInfo | undefine
         ? input.microphoneLabel.slice(0, 80)
         : "",
     device: typeof input.device === "string" ? input.device.slice(0, 60) : "",
+    ...(typeof input.attempt === "number" ? { attempt: input.attempt } : {}),
+    ...(typeof input.earlySound === "boolean"
+      ? { earlySound: input.earlySound }
+      : {}),
+    ...(typeof input.inputSilent === "boolean"
+      ? { inputSilent: input.inputSilent }
+      : {}),
   };
 }
