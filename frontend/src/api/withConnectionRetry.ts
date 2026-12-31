@@ -3,7 +3,9 @@ import {
   HIDDEN_PAGE_CHECK_MS,
 } from "../config/connection";
 import { wait } from "../utils/wait";
-import { ApiError } from "./apiError";
+import { ApiError, RequestTimeoutError } from "./apiError";
+
+const MAX_TIMEOUTS = 2;
 
 type ConnectionRetryOptions = {
   onReconnectingChange?: (isReconnecting: boolean) => void;
@@ -21,6 +23,7 @@ export async function withConnectionRetry<T>(
   { onReconnectingChange, signal }: ConnectionRetryOptions = {},
 ): Promise<T> {
   let hasFailed = false;
+  let timeouts = 0;
 
   try {
     for (let attempt = 0; ; attempt++) {
@@ -31,7 +34,12 @@ export async function withConnectionRetry<T>(
           throw new DOMException("The request was cancelled.", "AbortError");
         }
 
+        if (error instanceof RequestTimeoutError) {
+          timeouts++;
+        }
+
         if (
+          timeouts >= MAX_TIMEOUTS ||
           !isConnectionError(error) ||
           attempt >= CONNECTION_RETRY_DELAYS_MS.length
         ) {

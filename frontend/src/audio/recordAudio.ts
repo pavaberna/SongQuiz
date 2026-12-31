@@ -2,6 +2,13 @@ import {
   MICROPHONE_SOUND_ECHO_GUARD_MS,
   SPEECH_LEVEL_THRESHOLD,
 } from "../config/audioRecording";
+import {
+  MICROPHONE_OPEN_TIMEOUT_MS,
+  MICROPHONE_PERMISSION_TIMEOUT_MS,
+  RECORDER_STOP_TIMEOUT_MS,
+} from "../config/waiting";
+import { withTimeout } from "../utils/withTimeout";
+import { MicrophoneTimeoutError } from "./microphoneTimeoutError";
 import type {
   AudioRecordingResult,
   RecordAudioOptions,
@@ -15,6 +22,7 @@ const MAX_ANALYSER_SAMPLES = 32768;
 const AUDIO_MONITOR_INTERVAL_MS = 50;
 const AUDIO_CONTEXT_RESUME_TIMEOUT_MS = 500;
 let recordingAudioContext: AudioContext | null = null;
+let hasOpenedMicrophone = false;
 
 function getRecordingAudioContext(): AudioContext {
   if (
@@ -71,7 +79,29 @@ function assertRecordingSupported(): void {
 export async function openMicrophone(): Promise<MediaStream> {
   assertRecordingSupported();
 
-  return navigator.mediaDevices.getUserMedia({ audio: true });
+  const streamPromise = navigator.mediaDevices.getUserMedia({ audio: true });
+  const timeoutMs = hasOpenedMicrophone
+    ? MICROPHONE_OPEN_TIMEOUT_MS
+    : MICROPHONE_PERMISSION_TIMEOUT_MS;
+
+  try {
+    const stream = await withTimeout(
+      streamPromise,
+      timeoutMs,
+      () => new MicrophoneTimeoutError(timeoutMs),
+    );
+
+    hasOpenedMicrophone = true;
+    return stream;
+  } catch (error) {
+    if (error instanceof MicrophoneTimeoutError) {
+      void streamPromise
+        .then((stream) => stream.getTracks().forEach((track) => track.stop()))
+        .catch(() => undefined);
+    }
+
+    throw error;
+  }
 }
 
 export async function requestMicrophonePermission(): Promise<void> {
@@ -108,10 +138,7 @@ export async function recordAudio(
 
   const microphoneOpenStartedAt = performance.now();
   const stream =
-    providedStream ??
-    (await navigator.mediaDevices.getUserMedia({
-      audio: true,
-    }));
+    providedStream ?? (await openMicrophone());
   const microphoneOpenMs =
     providedStream === undefined
       ? Math.round(performance.now() - microphoneOpenStartedAt)
@@ -166,6 +193,8 @@ export async function recordAudio(
         let speechDetected = false;
         let lastSpeechAt: number | null = null;
         let signalReceived = false;
+        let isFinished = false;
+        let stopTimer: number | undefined;
 
         const monitorIntervalId = window.setInterval(
           monitorAudio,
@@ -173,6 +202,11 @@ export async function recordAudio(
         );
 
         function stopRecorder(): void {
+          stopTimer ??= window.setTimeout(
+            finishRecording,
+            RECORDER_STOP_TIMEOUT_MS,
+          );
+
           if (recorder.state !== "inactive") {
             recorder.stop();
           }
@@ -183,7 +217,9 @@ export async function recordAudio(
         }
 
         function cleanUp(): void {
+          isFinished = true;
           window.clearInterval(monitorIntervalId);
+          window.clearTimeout(stopTimer);
           signal?.removeEventListener("abort", stopRecorder);
           audioContext.removeEventListener(
             "statechange",
@@ -274,44 +310,46 @@ export async function recordAudio(
           }
         }
 
-        recorder.addEventListener(
-          "stop",
-          () => {
-            cleanUp();
+        function finishRecording(): void {
+          if (isFinished) {
+            return;
+          }
 
-            if (signal?.aborted) {
-              reject(new Error("Audio recording was cancelled."));
-              return;
-            }
+          cleanUp();
 
-            const track = stream.getAudioTracks()[0];
+          if (signal?.aborted) {
+            reject(new Error("Audio recording was cancelled."));
+            return;
+          }
 
-            inputSilent =
-              !speechDetected &&
-              (!signalReceived ||
-                track === undefined ||
-                track.muted ||
-                track.readyState === "ended");
+          const track = stream.getAudioTracks()[0];
 
-            if (inputSilent) {
-              discardRecordingAudioContext();
-            }
+          inputSilent =
+            !speechDetected &&
+            (!signalReceived ||
+              track === undefined ||
+              track.muted ||
+              track.readyState === "ended");
 
-            const audio = new Blob(chunks, { type: AUDIO_MIME_TYPE });
+          if (inputSilent) {
+            discardRecordingAudioContext();
+          }
 
-            if (speechDetected && audio.size === 0) {
-              reject(new Error("No audio was recorded."));
-              return;
-            }
+          const audio = new Blob(chunks, { type: AUDIO_MIME_TYPE });
 
-            resolve({
-              audio: audio.size > 0 ? audio : null,
-              speechDetected,
-              diagnostics: getDiagnostics(audio.size),
-            });
-          },
-          { once: true },
-        );
+          if (speechDetected && audio.size === 0) {
+            reject(new Error("No audio was recorded."));
+            return;
+          }
+
+          resolve({
+            audio: audio.size > 0 ? audio : null,
+            speechDetected,
+            diagnostics: getDiagnostics(audio.size),
+          });
+        }
+
+        recorder.addEventListener("stop", finishRecording, { once: true });
 
         recorder.addEventListener(
           "error",

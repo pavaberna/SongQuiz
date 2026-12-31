@@ -16,6 +16,13 @@ export class ApiError extends Error {
   }
 }
 
+export class RequestTimeoutError extends ApiError {
+  constructor(timeoutMs: number) {
+    super("network", `The server did not answer in ${timeoutMs} ms.`);
+    this.name = "RequestTimeoutError";
+  }
+}
+
 const UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
 
 export async function readApiError(

@@ -3,8 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SongPlayerProps } from "../../types/songPlayer";
 import { TimedProgressBar } from "../../components/ui/TimedProgressBar";
 import { PlayingCoverAnimation } from "./PlayingCoverAnimation";
+import {
+  createPlaybackWatchdog,
+  type PlaybackWatchdog,
+} from "./playbackWatchdog";
+import { reloadYouTubeApi } from "./reloadYouTubeApi";
 
-const AUTOPLAY_CHECK_DELAY_MS = 2000;
+const PLAYBACK_CHECK_INTERVAL_MS = 250;
 const COMPLETION_TOLERANCE_MS = 2000;
 
 export function SongPlayer({
@@ -18,7 +23,8 @@ export function SongPlayer({
   manualPlayText,
   playbackId,
 }: SongPlayerProps) {
-  const autoplayTimerRef = useRef<number | null>(null);
+  const watchdogRef = useRef<PlaybackWatchdog | null>(null);
+  const hasFailedRef = useRef(false);
   const activePlaybackKeyRef = useRef<string | null>(null);
   const completedPlaybackKeyRef = useRef<string | null>(null);
   const playbackStartedAtRef = useRef<number | null>(null);
@@ -35,10 +41,8 @@ export function SongPlayer({
 
   const startClip = useCallback(
     (player: YouTubePlayer) => {
-      if (autoplayTimerRef.current !== null) {
-        window.clearTimeout(autoplayTimerRef.current);
-      }
-
+      watchdogRef.current = createPlaybackWatchdog(startOffset, clipDuration);
+      hasFailedRef.current = false;
       activePlaybackKeyRef.current = null;
       completedPlaybackKeyRef.current = null;
       playbackStartedAtRef.current = null;
@@ -57,39 +61,15 @@ export function SongPlayer({
       }
 
       player.loadVideoById(video);
-
-      autoplayTimerRef.current = window.setTimeout(() => {
-        autoplayTimerRef.current = null;
-        setManualPlayRequired(true);
-      }, AUTOPLAY_CHECK_DELAY_MS);
     },
     [clipDuration, startOffset, youtubeId],
   );
 
   useEffect(() => {
     return () => {
-      if (autoplayTimerRef.current !== null) {
-        window.clearTimeout(autoplayTimerRef.current);
-      }
-
       playerRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    const player = playerRef.current;
-
-    if (player === null) {
-      return;
-    }
-
-    if (isPaused) {
-      player.pauseVideo();
-      return;
-    }
-
-    player.playVideo();
-  }, [isPaused]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -98,6 +78,33 @@ export function SongPlayer({
       startClip(player);
     }
   }, [startClip]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+
+    if (isPaused) {
+      player?.pauseVideo();
+      return;
+    }
+
+    watchdogRef.current?.forgetWaiting();
+
+    if (player === null) {
+      if (hasFailedRef.current) {
+        hasFailedRef.current = false;
+        reloadYouTubeApi();
+      }
+
+      return;
+    }
+
+    if (hasFailedRef.current) {
+      startClip(player);
+      return;
+    }
+
+    player.playVideo();
+  }, [isPaused, startClip]);
 
   const options: YouTubeProps["opts"] = {
     height: "100%",
@@ -116,11 +123,6 @@ export function SongPlayer({
   };
 
   const handlePlay: YouTubeProps["onPlay"] = () => {
-    if (autoplayTimerRef.current !== null) {
-      window.clearTimeout(autoplayTimerRef.current);
-      autoplayTimerRef.current = null;
-    }
-
     if (activePlaybackKeyRef.current !== playbackId) {
       activePlaybackKeyRef.current = playbackId;
       playbackStartedAtRef.current = performance.now();
@@ -141,6 +143,72 @@ export function SongPlayer({
       onError("The song could not be started.");
     }
   };
+
+  function completeClip(player: YouTubePlayer): void {
+    completedPlaybackKeyRef.current = playbackId;
+    activePlaybackKeyRef.current = null;
+    playbackStartedAtRef.current = null;
+    setActivePlaybackKey(null);
+    player.pauseVideo();
+    onComplete(playbackId);
+    setManualPlayRequired(false);
+  }
+
+  function failClip(message: string, errorCode?: number): void {
+    hasFailedRef.current = true;
+    onError(message, errorCode);
+  }
+
+  function checkPlayback(elapsedMs: number): void {
+    if (
+      hasFailedRef.current ||
+      completedPlaybackKeyRef.current === playbackId
+    ) {
+      return;
+    }
+
+    watchdogRef.current ??= createPlaybackWatchdog(startOffset, clipDuration);
+
+    const player = playerRef.current;
+    const action = watchdogRef.current.check({
+      elapsedMs,
+      position: player?.getCurrentTime?.() ?? null,
+      state: player?.getPlayerState?.() ?? null,
+    });
+
+    if (action === "ask_for_tap") {
+      setManualPlayRequired(true);
+    } else if (action === "nudge") {
+      player?.playVideo();
+    } else if (action === "complete" && player !== null) {
+      completeClip(player);
+    } else if (action === "fail") {
+      failClip(`The song stopped loading (${youtubeId}).`);
+    }
+  }
+
+  const checkPlaybackRef = useRef(checkPlayback);
+
+  useEffect(() => {
+    checkPlaybackRef.current = checkPlayback;
+  });
+
+  useEffect(() => {
+    if (isPaused) {
+      return;
+    }
+
+    let lastCheckAt = performance.now();
+    const interval = window.setInterval(() => {
+      const now = performance.now();
+      const elapsedMs = now - lastCheckAt;
+
+      lastCheckAt = now;
+      checkPlaybackRef.current(elapsedMs);
+    }, PLAYBACK_CHECK_INTERVAL_MS);
+
+    return () => window.clearInterval(interval);
+  }, [isPaused]);
 
   const handleEnd: YouTubeProps["onEnd"] = (event) => {
     const playbackStartedAt = playbackStartedAtRef.current;
@@ -163,21 +231,11 @@ export function SongPlayer({
       return;
     }
 
-    completedPlaybackKeyRef.current = playbackId;
-    activePlaybackKeyRef.current = null;
-    playbackStartedAtRef.current = null;
-    setActivePlaybackKey(null);
-    event.target.pauseVideo();
-    onComplete(playbackId);
-    if (autoplayTimerRef.current !== null) {
-      window.clearTimeout(autoplayTimerRef.current);
-      autoplayTimerRef.current = null;
-    }
-    setManualPlayRequired(false);
+    completeClip(event.target);
   };
 
   const handleError: YouTubeProps["onError"] = (event) => {
-    onError(`YouTube player error: ${event.data} (${youtubeId}).`, event.data);
+    failClip(`YouTube player error: ${event.data} (${youtubeId}).`, event.data);
   };
 
   return (

@@ -17,7 +17,8 @@ export async function generateSpeech(
 
   const client = new OpenAI({
     apiKey,
-    timeout: 30_000,
+    maxRetries: 1,
+    timeout: 12_000,
   });
   const response = await client.audio.speech.create({
     model: "gpt-4o-mini-tts",

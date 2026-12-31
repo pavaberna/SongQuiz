@@ -2,6 +2,12 @@ import {
   fetchSoundEffectFile,
   fetchSoundEffectLibrary,
 } from "../api/soundEffectApi";
+import { watchAudioProgress } from "../audio/watchAudioProgress";
+import {
+  SOUND_EFFECT_LOAD_TIMEOUT_MS,
+  SOUND_EFFECT_STALL_MS,
+} from "../config/waiting";
+import { withTimeout } from "../utils/withTimeout";
 import type {
   SoundEffectKey,
   SoundEffectLibrary,
@@ -172,7 +178,11 @@ export async function playSoundEffect(
   options: SoundEffectOptions = {},
 ): Promise<void> {
   const { loop = false, maximumDurationMs, signal, volume = 1 } = options;
-  const source = await getSoundSource(key);
+  const source = await withTimeout(
+    getSoundSource(key),
+    SOUND_EFFECT_LOAD_TIMEOUT_MS,
+    () => new Error("The sound effects are still loading."),
+  );
 
   if (signal?.aborted) {
     source.release();
@@ -200,8 +210,15 @@ export async function playSoundEffect(
   return new Promise<void>((resolve, reject) => {
     let finished = false;
     let maximumDurationTimer: number | undefined;
+    const stopWatching = watchAudioProgress(audio, {
+      isPaused: () => isSoundPlaybackPaused,
+      onStalled: () => stop(),
+      stallMs: SOUND_EFFECT_STALL_MS,
+    });
 
     function cleanup(): void {
+      stopWatching();
+
       if (maximumDurationTimer !== undefined) {
         window.clearTimeout(maximumDurationTimer);
       }

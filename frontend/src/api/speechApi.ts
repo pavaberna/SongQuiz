@@ -3,6 +3,7 @@ import type {
   TranscribeAudioOptions,
   TranscriptionResponse,
 } from "../types/speech";
+import { TRANSCRIPTION_TIMEOUT_MS } from "../config/waiting";
 import { API_BASE_URL } from "./apiConfig";
 import { apiFetch } from "./apiFetch";
 
@@ -18,11 +19,15 @@ export async function transcribeAudio(
 
   const url = new URL("/api/dev/transcribe-audio", API_BASE_URL);
 
-  const response = await apiFetch(url, {
-    body: formData,
-    method: "POST",
-    signal: options.signal,
-  });
+  const response = await apiFetch(
+    url,
+    {
+      body: formData,
+      method: "POST",
+      signal: options.signal,
+    },
+    TRANSCRIPTION_TIMEOUT_MS,
+  );
 
   if (!response.ok) {
     const errorData = (await response

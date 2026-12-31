@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../src/api/apiError";
+import { ApiError, RequestTimeoutError } from "../src/api/apiError";
 import { prepareGameSession } from "../src/api/gameApi";
 import { withConnectionRetry } from "../src/api/withConnectionRetry";
 import { prepareGame } from "../src/features/game-setup/prepareGame";
@@ -52,6 +52,17 @@ describe("withConnectionRetry", () => {
 
     await expect(withConnectionRetry(operation)).rejects.toBe(connectionLost);
     expect(operation).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not wait for a silent server more than twice", async () => {
+    const operation = vi.fn(async () => {
+      throw new RequestTimeoutError(5);
+    });
+
+    await expect(withConnectionRetry(operation)).rejects.toMatchObject({
+      code: "network",
+    });
+    expect(operation).toHaveBeenCalledTimes(2);
   });
 
   it("waits until the page is visible again", async () => {

@@ -6,7 +6,7 @@ import type {
 import { API_BASE_URL } from "./apiConfig";
 import type { AnswerRecordingInfo } from "../types/audio";
 import { readApiError } from "./apiError";
-import { fetchWithTimeout } from "./fetchWithTimeout";
+import { apiFetch } from "./apiFetch";
 
 export async function submitAudioAnswer(
   audio: Blob,
@@ -29,7 +29,7 @@ export async function submitAudioAnswer(
 
   const url = new URL("/api/dev/submit-audio-answer", API_BASE_URL);
 
-  const response = await fetchWithTimeout(
+  const response = await apiFetch(
     url,
     { body: formData, method: "POST", signal },
     ANSWER_SUBMIT_TIMEOUT_MS,
@@ -64,7 +64,7 @@ export async function submitSkippedAnswer(
   recording?: AnswerRecordingInfo,
 ): Promise<SubmitAudioAnswerResponse> {
   const url = new URL("/api/dev/submit-answer", API_BASE_URL);
-  const response = await fetchWithTimeout(
+  const response = await apiFetch(
     url,
     {
       body: JSON.stringify({

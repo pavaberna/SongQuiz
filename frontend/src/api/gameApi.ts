@@ -9,7 +9,6 @@ import { API_BASE_URL } from "./apiConfig";
 import { readApiError } from "./apiError";
 import { PREPARATION_TIMEOUT_MS } from "../config/connection";
 import { apiFetch } from "./apiFetch";
-import { fetchWithTimeout } from "./fetchWithTimeout";
 
 export async function prepareGameSession(
   enrichmentLimit: number,
@@ -18,7 +17,7 @@ export async function prepareGameSession(
 ): Promise<PrepareGameSessionResponse> {
   const url = new URL("/api/dev/prepare-game-session", API_BASE_URL);
 
-  const response = await fetchWithTimeout(
+  const response = await apiFetch(
     url,
     {
       body: JSON.stringify({ enrichmentLimit, requestId }),
@@ -80,14 +79,18 @@ export async function replaceUnplayableSong(
 ): Promise<GameRound | null> {
   const url = new URL("/api/dev/replace-unplayable-song", API_BASE_URL);
 
-  const response = await apiFetch(url, {
-    body: JSON.stringify({ errorCode, youtubeId }),
-    headers: {
-      "Content-Type": "application/json",
+  const response = await apiFetch(
+    url,
+    {
+      body: JSON.stringify({ errorCode, youtubeId }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      signal,
     },
-    method: "POST",
-    signal,
-  });
+    PREPARATION_TIMEOUT_MS,
+  );
 
   if (!response.ok) {
     throw await readApiError(

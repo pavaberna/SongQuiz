@@ -14,7 +14,11 @@ import {
   UnreadableRecordingError,
 } from "./recordAndSubmitAnswer";
 import { AnswerNotScoredError } from "./submitPendingAnswer";
-import { withConnectionRetry } from "../../api/withConnectionRetry";
+import {
+  isConnectionError,
+  withConnectionRetry,
+} from "../../api/withConnectionRetry";
+import { MicrophoneTimeoutError } from "../../audio/microphoneTimeoutError";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import {
   pauseVoicePlayback,
@@ -63,6 +67,7 @@ const textByLanguage = {
     answering: "Mondd az előadót és a dal címét!",
     replacingSong: "Ez a dal nem játszható le, jön egy másik.",
     playbackFailed: "A zenét most nem sikerült lejátszani.",
+    connectionLost: "Nincs kapcsolat a szerverrel.",
     microphoneRetry: "Nem hallom a mikrofont. Mondd be újra a választ!",
     microphoneSilent:
       "Nem hallom a mikrofont. Ellenőrizd, hogy a jó mikrofon van-e kiválasztva (telefon, autó vagy fülhallgató), majd a Folytatás gombbal válaszolhatsz újra. Pontot nem vesztettél.",
@@ -100,6 +105,7 @@ const textByLanguage = {
     answering: "Say the artist and song title!",
     replacingSong: "This song cannot be played, here comes another one.",
     playbackFailed: "The music could not be played right now.",
+    connectionLost: "There is no connection to the server.",
     microphoneRetry: "I can't hear the microphone. Please say your answer again!",
     microphoneSilent:
       "I can't hear the microphone. Check that the right one is selected (phone, car or headset), then press Resume to answer again. You have not lost any points.",
@@ -331,13 +337,16 @@ export function Gameplay({
     saveGameError(error, "gameplay");
 
     pauseGameplay(
-      error instanceof MicrophoneSilentError
+      error instanceof MicrophoneSilentError ||
+        error instanceof MicrophoneTimeoutError
         ? text.microphoneSilent
         : error instanceof UnreadableRecordingError
           ? text.recordingUnreadable
           : error instanceof AnswerNotScoredError
             ? text.answerNotScored
-            : `${message} ${text.interrupted}`,
+            : userMessage === undefined && isConnectionError(error)
+              ? `${text.connectionLost} ${text.interrupted}`
+              : `${message} ${text.interrupted}`,
     );
 
     void sendGameCommand("pause").catch((pauseError: unknown) => {

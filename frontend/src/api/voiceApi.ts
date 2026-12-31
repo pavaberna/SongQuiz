@@ -3,6 +3,8 @@ import type { StaticVoiceLineKey, VoiceInstruction } from "../types/voice";
 import { API_BASE_URL } from "./apiConfig";
 import type { ApiErrorResponse } from "../types/api";
 import { apiFetch } from "./apiFetch";
+import { watchAudioProgress } from "../audio/watchAudioProgress";
+import { VOICE_STALL_MS } from "../config/waiting";
 
 let voiceAudio: HTMLAudioElement | null = null;
 let activeVoiceAudio: HTMLAudioElement | null = null;
@@ -55,7 +57,25 @@ function playAudio(
   activeVoiceAudio = audio;
 
   return new Promise<void>((resolve, reject) => {
+    const stopWatching = watchAudioProgress(audio, {
+      isPaused: () => isVoicePlaybackPaused,
+      onStalled: () => {
+        const wasHeard = audio.currentTime > 0;
+
+        audio.pause();
+        cleanup();
+
+        if (wasHeard) {
+          resolve();
+        } else {
+          reject(new Error("The voice line stopped loading."));
+        }
+      },
+      stallMs: VOICE_STALL_MS,
+    });
+
     function cleanup(): void {
+      stopWatching();
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("error", handleError);
       signal?.removeEventListener("abort", handleAbort);

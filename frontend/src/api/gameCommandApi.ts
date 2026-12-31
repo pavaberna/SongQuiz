@@ -3,6 +3,7 @@ import type {
   GameCommand,
   GameCommandResponse,
 } from "../types/gameCommand";
+import { COMMAND_TIMEOUT_MS } from "../config/waiting";
 import { API_BASE_URL } from "./apiConfig";
 import { apiFetch } from "./apiFetch";
 
@@ -12,14 +13,18 @@ export async function sendGameCommand(
 ): Promise<GameCommandResponse> {
   const url = new URL("/api/dev/game-command", API_BASE_URL);
 
-  const response = await apiFetch(url, {
-    body: JSON.stringify({ command }),
-    headers: {
-      "Content-Type": "application/json",
+  const response = await apiFetch(
+    url,
+    {
+      body: JSON.stringify({ command }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+      keepalive: options.keepalive,
+      method: "POST",
     },
-    keepalive: options.keepalive,
-    method: "POST",
-  });
+    COMMAND_TIMEOUT_MS,
+  );
 
   if (!response.ok) {
     const errorData = (await response

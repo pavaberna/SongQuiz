@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitAudioAnswer } from "../src/api/answerApi";
 import { ApiError } from "../src/api/apiError";
-import { fetchWithTimeout } from "../src/api/fetchWithTimeout";
 import { recordAudio } from "../src/audio/recordAudio";
 import {
   recordAndSubmitAnswer,
@@ -111,23 +110,5 @@ describe("recordAndSubmitAnswer", () => {
     await expect(result).rejects.toMatchObject({ name: "AbortError" });
     expect(saved.answer?.audio).toBeInstanceOf(Blob);
     expect(saved.answer?.hasFailed).toBeUndefined();
-  });
-});
-
-describe("fetchWithTimeout", () => {
-  it("turns a hanging request into a network error", async () => {
-    vi.stubGlobal(
-      "fetch",
-      (_url: URL, { signal }: RequestInit) =>
-        new Promise((_, reject) => {
-          signal!.addEventListener("abort", () =>
-            reject(new DOMException("aborted", "AbortError")),
-          );
-        }),
-    );
-
-    await expect(
-      fetchWithTimeout(new URL("http://test/"), {}, 5),
-    ).rejects.toMatchObject({ code: "network" });
   });
 });
