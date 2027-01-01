@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import { AppHeader } from "../../components/layout/AppHeader";
+import { InAppBrowserNotice } from "../../components/ui/InAppBrowserNotice";
 import { ListeningVisualizer } from "../../components/ui/ListeningVisualizer";
 import { SpeakingVisualizer } from "../../components/ui/SpeakingVisualizer";
 import { StartGameButton } from "../../components/ui/StartGameButton";
@@ -148,6 +149,8 @@ export function GameSetup({
             </h1>
           </div>
         )}
+
+        {isInitialScreen && <InAppBrowserNotice language={language} />}
 
         {isInitialScreen && !isSpeaking && !isListening && (
           <div className="w-full max-w-[480px]">

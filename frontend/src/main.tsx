@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 
 import App from "./App.tsx";
+import { ErrorScreen } from "./components/ErrorScreen.tsx";
 import { AuthGate } from "./features/auth/AuthGate.tsx";
 import { AuthProvider } from "./features/auth/AuthProvider.tsx";
 import {
@@ -37,11 +38,13 @@ createRoot(document.getElementById("root")!, {
     );
   },
 }).render(
-  <GoogleOAuthProvider clientId={googleClientId}>
-    <AuthProvider>
-      <AuthGate>
-        <App />
-      </AuthGate>
-    </AuthProvider>
-  </GoogleOAuthProvider>,
+  <ErrorScreen>
+    <GoogleOAuthProvider clientId={googleClientId}>
+      <AuthProvider>
+        <AuthGate>
+          <App />
+        </AuthGate>
+      </AuthProvider>
+    </GoogleOAuthProvider>
+  </ErrorScreen>,
 );

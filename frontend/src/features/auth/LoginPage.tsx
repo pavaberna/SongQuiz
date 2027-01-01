@@ -3,17 +3,42 @@ import { LoaderCircle, Radio } from "lucide-react";
 import { useState } from "react";
 
 import { AppFooter } from "../../components/layout/AppFooter";
+import { InAppBrowserNotice } from "../../components/ui/InAppBrowserNotice";
+import { usePageLanguage } from "../../hooks/usePageLanguage";
 import { getErrorMessage } from "../../utils/errorMessages";
+import { readSavedLanguage } from "../../utils/savedSettings";
 import { useAuth } from "./authContext";
+
+const textByLanguage = {
+  hu: {
+    cancelled: "A Google bejelentkezés megszakadt.",
+    failed: "Nem sikerült bejelentkezni.",
+    instructions:
+      "A játék használatához jelentkezz be egy engedélyezett Google-fiókkal.",
+    missingCredential:
+      "A Google bejelentkezés nem adott vissza azonosítót.",
+  },
+  en: {
+    cancelled: "The Google login was interrupted.",
+    failed: "The login failed.",
+    instructions: "Log in with an allowed Google account to play.",
+    missingCredential: "The Google login did not return an identifier.",
+  },
+};
 
 export function LoginPage() {
   const { login } = useAuth();
+  const [language] = useState(readSavedLanguage);
+  const text = textByLanguage[language];
+
+  usePageLanguage(language);
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleCredential(credential?: string): Promise<void> {
     if (!credential) {
-      setErrorMessage("A Google bejelentkezés nem adott vissza azonosítót.");
+      setErrorMessage(text.missingCredential);
       return;
     }
 
@@ -23,9 +48,7 @@ export function LoginPage() {
     try {
       await login(credential);
     } catch (error) {
-      setErrorMessage(
-        getErrorMessage(error, "hu") ?? "Nem sikerült bejelentkezni.",
-      );
+      setErrorMessage(getErrorMessage(error, language) ?? text.failed);
     } finally {
       setIsSubmitting(false);
     }
@@ -44,18 +67,18 @@ export function LoginPage() {
               SONG QUIZ
             </h1>
             <p className="text-sm text-neutral-300">
-              A játék használatához jelentkezz be egy engedélyezett Google-fiókkal.
+              {text.instructions}
             </p>
           </div>
+
+          <InAppBrowserNotice language={language} />
 
           {isSubmitting ? (
             <LoaderCircle className="h-7 w-7 animate-spin text-fuchsia-300" />
           ) : (
             <GoogleLogin
               containerProps={{ style: { colorScheme: "normal" } }}
-              onError={() =>
-                setErrorMessage("A Google bejelentkezés megszakadt.")
-              }
+              onError={() => setErrorMessage(text.cancelled)}
               onSuccess={(response) => void handleCredential(response.credential)}
               shape="pill"
               size="large"
@@ -72,7 +95,7 @@ export function LoginPage() {
         </section>
       </main>
 
-      <AppFooter language="hu" />
+      <AppFooter language={language} />
     </div>
   );
 }

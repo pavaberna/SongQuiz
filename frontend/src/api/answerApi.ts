@@ -3,6 +3,7 @@ import type {
   OfflineJudging,
   SubmitAudioAnswerResponse,
 } from "../types/answer";
+import { getRecordingFileName } from "../audio/recordingFormat";
 import { API_BASE_URL } from "./apiConfig";
 import type { AnswerRecordingInfo } from "../types/audio";
 import { readApiError } from "./apiError";
@@ -17,7 +18,7 @@ export async function submitAudioAnswer(
   const startedAt = performance.now();
   const formData = new FormData();
 
-  formData.append("audio", audio, "answer.webm");
+  formData.append("audio", audio, getRecordingFileName(audio));
 
   if (recording) {
     formData.append("recording", JSON.stringify(recording));

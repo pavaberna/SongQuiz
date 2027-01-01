@@ -33,7 +33,9 @@ function setVoiceSource(source: string, usesCredentials: boolean): HTMLAudioElem
 }
 
 export function unlockVoicePlayback(): void {
-  unlockAudioElement(getVoiceAudio());
+  if (activeVoiceAudio === null) {
+    unlockAudioElement(getVoiceAudio());
+  }
 }
 
 export function pauseVoicePlayback(): void {

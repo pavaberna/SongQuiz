@@ -11,6 +11,7 @@ import { withTimeout } from "../utils/withTimeout";
 import { getLoudestBlockLevel } from "./audioLevel";
 import { MicrophoneUnsupportedError } from "./microphoneProblem";
 import { MicrophoneTimeoutError } from "./microphoneTimeoutError";
+import { getRecordingMimeType } from "./recordingFormat";
 import { createSpeechDetector } from "./speechDetector";
 import type {
   AudioRecordingResult,
@@ -19,7 +20,6 @@ import type {
 } from "../types/audio";
 import { playSoundEffectSafely } from "../services/soundEffectPlayer";
 
-const AUDIO_MIME_TYPE = "audio/webm";
 const MAX_ANALYSER_SAMPLES = 32768;
 const AUDIO_MONITOR_INTERVAL_MS = 50;
 const AUDIO_CONTEXT_RESUME_TIMEOUT_MS = 500;
@@ -65,21 +65,22 @@ export function unlockAudioRecording(): void {
   }
 }
 
-function assertRecordingSupported(): void {
+function assertRecordingSupported(): string {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new MicrophoneUnsupportedError(
       "Audio recording is not supported by this browser.",
     );
   }
 
-  if (
-    typeof MediaRecorder === "undefined" ||
-    !MediaRecorder.isTypeSupported(AUDIO_MIME_TYPE)
-  ) {
+  const mimeType = getRecordingMimeType();
+
+  if (mimeType === null) {
     throw new MicrophoneUnsupportedError(
-      "WebM audio recording is not supported.",
+      "Neither WebM nor MP4 audio recording is supported.",
     );
   }
+
+  return mimeType;
 }
 
 export async function openMicrophone(): Promise<MediaStream> {
@@ -186,7 +187,7 @@ export async function recordAudio(
     ? Math.max(speechDetectionDelayMs, MICROPHONE_SOUND_ECHO_GUARD_MS)
     : speechDetectionDelayMs;
 
-  assertRecordingSupported();
+  const mimeType = assertRecordingSupported();
 
   if (signal?.aborted) {
     throw new Error("Audio recording was cancelled.");
@@ -221,9 +222,7 @@ export async function recordAudio(
   });
 
   const chunks: Blob[] = [];
-  const recorder = new MediaRecorder(stream, {
-    mimeType: AUDIO_MIME_TYPE,
-  });
+  const recorder = new MediaRecorder(stream, { mimeType });
 
   recorder.addEventListener("dataavailable", (event) => {
     if (event.data.size > 0) {
@@ -373,7 +372,7 @@ export async function recordAudio(
             discardRecordingAudioContext();
           }
 
-          const audio = new Blob(chunks, { type: AUDIO_MIME_TYPE });
+          const audio = new Blob(chunks, { type: mimeType });
 
           if (speechDetected && audio.size === 0) {
             reject(new Error("No audio was recorded."));

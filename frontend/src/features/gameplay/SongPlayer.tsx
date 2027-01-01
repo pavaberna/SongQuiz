@@ -251,13 +251,20 @@ export function SongPlayer({
           opts={options}
         />
         {isCovered && manualPlayRequired && (
-          <button
-            className="absolute inset-0 z-10"
-            onClick={handleManualPlay}
-            type="button"
-          >
-            <PlayingCoverAnimation isPlaying={false} text={manualPlayText} />
-          </button>
+          <>
+            <div className="pointer-events-none absolute inset-0 z-10">
+              <PlayingCoverAnimation isPlaying={false} text={manualPlayText} />
+            </div>
+            {["top-0", "bottom-0"].map((position) => (
+              <button
+                aria-label={manualPlayText}
+                className={`absolute inset-x-0 z-10 h-[30%] cursor-pointer ${position}`}
+                key={position}
+                onClick={handleManualPlay}
+                type="button"
+              />
+            ))}
+          </>
         )}
 
         {isCovered && !manualPlayRequired && (

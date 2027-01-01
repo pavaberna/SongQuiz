@@ -59,8 +59,13 @@ function getAudioElement(key: SoundEffectKey): HTMLAudioElement {
 }
 
 export function unlockSoundEffectPlayback(): void {
-  unlockAudioElement(getForegroundAudio());
-  unlockAudioElement(getIntroAudio());
+  const audiosInUse = new Set([...activeSounds].map(({ audio }) => audio));
+
+  for (const audio of [getForegroundAudio(), getIntroAudio()]) {
+    if (!audiosInUse.has(audio)) {
+      unlockAudioElement(audio);
+    }
+  }
 }
 
 async function loadSoundEffectLibrary(): Promise<SoundEffectLibrary> {

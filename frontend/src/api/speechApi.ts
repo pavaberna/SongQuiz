@@ -3,6 +3,7 @@ import type {
   TranscriptionResponse,
 } from "../types/speech";
 import { TRANSCRIPTION_TIMEOUT_MS } from "../config/waiting";
+import { getRecordingFileName } from "../audio/recordingFormat";
 import { API_BASE_URL } from "./apiConfig";
 import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
@@ -13,7 +14,7 @@ export async function transcribeAudio(
 ): Promise<string> {
   const formData = new FormData();
 
-  formData.append("audio", audio, "recording.webm");
+  formData.append("audio", audio, getRecordingFileName(audio));
   formData.append("context", options.context);
   formData.append("language", options.language);
 

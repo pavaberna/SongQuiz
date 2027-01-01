@@ -30,6 +30,10 @@ import {
   getMicrophoneProblem,
   getMicrophoneProblemMessage,
 } from "../../audio/microphoneProblem";
+import {
+  ensureMicrophoneAccess,
+  unlockAudioRecording,
+} from "../../audio/recordAudio";
 import { MicrophoneTimeoutError } from "../../audio/microphoneTimeoutError";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import {
@@ -38,6 +42,7 @@ import {
   playVoiceLine,
   resumeVoicePlayback,
   stopVoicePlayback,
+  unlockVoicePlayback,
 } from "../../api/voiceApi";
 import {
   getGameSummary,
@@ -61,6 +66,7 @@ import {
   playSoundEffectSafely,
   resumeSoundEffects,
   stopSoundEffects,
+  unlockSoundEffectPlayback,
 } from "../../services/soundEffectPlayer";
 import { MAX_ANSWER_SOUND_EFFECT_DURATION_MS } from "../../config/soundEffects";
 import {
@@ -193,6 +199,7 @@ export function Gameplay({
   } | null>(null);
   const replayAbortControllerRef = useRef<AbortController | null>(null);
   const replacementAbortControllerRef = useRef<AbortController | null>(null);
+  const needsMicrophoneCheckRef = useRef(initiallyPaused);
   const replacementCountRef = useRef({ count: 0, turn: "" });
 
   const [isAskingReplay, setIsAskingReplay] = useState(false);
@@ -438,6 +445,12 @@ export function Gameplay({
       return;
     }
 
+    if (command === "resume") {
+      unlockAudioRecording();
+      unlockSoundEffectPlayback();
+      unlockVoicePlayback();
+    }
+
     setGameplayError(null);
     setIsCommandPending(true);
 
@@ -450,6 +463,11 @@ export function Gameplay({
     }
 
     try {
+      if (command === "resume" && needsMicrophoneCheckRef.current) {
+        await ensureMicrophoneAccess();
+        needsMicrophoneCheckRef.current = false;
+      }
+
       const response = await sendGameCommand(command);
       const completedCommand = response.result.command;
 
