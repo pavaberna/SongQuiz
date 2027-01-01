@@ -14,12 +14,10 @@ import {
   UnreadableRecordingError,
 } from "./recordAndSubmitAnswer";
 import { AnswerNotScoredError } from "./submitPendingAnswer";
-import {
-  isConnectionError,
-  withConnectionRetry,
-} from "../../api/withConnectionRetry";
+import { withConnectionRetry } from "../../api/withConnectionRetry";
 import { isCancelledError, playVoiceSafely } from "../../audio/playVoiceSafely";
 import { UNHEARD_VOICE_READING_MS } from "../../config/waiting";
+import { getErrorCode, getErrorMessage } from "../../utils/errorMessages";
 import { wait } from "../../utils/wait";
 import { NobodyAnsweredError } from "../game-setup/questionLimit";
 import {
@@ -80,7 +78,7 @@ const textByLanguage = {
     answering: "Mondd az előadót és a dal címét!",
     replacingSong: "Ez a dal nem játszható le, jön egy másik.",
     playbackFailed: "A zenét most nem sikerült lejátszani.",
-    connectionLost: "Nincs kapcsolat a szerverrel.",
+    unexpectedError: "Váratlan hiba történt.",
     nextPlayer: "Következő játékos",
     replayQuestionFailed:
       "Most nem értem a választ. A gombokkal indíthatsz új játékot vagy léphetsz ki.",
@@ -121,7 +119,7 @@ const textByLanguage = {
     answering: "Say the artist and song title!",
     replacingSong: "This song cannot be played, here comes another one.",
     playbackFailed: "The music could not be played right now.",
-    connectionLost: "There is no connection to the server.",
+    unexpectedError: "An unexpected error happened.",
     nextPlayer: "Next player",
     replayQuestionFailed:
       "I cannot understand the answer right now. Use the buttons to start a new game or to exit.",
@@ -384,7 +382,8 @@ export function Gameplay({
       (microphoneProblem === null
         ? null
         : getMicrophoneProblemMessage(microphoneProblem, language)) ??
-      (error instanceof Error ? error.message : "Unknown gameplay error.");
+      getErrorMessage(error, language) ??
+      text.unexpectedError;
 
     const latestState = latestStateRef.current;
 
@@ -402,8 +401,8 @@ export function Gameplay({
           ? text.recordingUnreadable
           : error instanceof AnswerNotScoredError
             ? text.answerNotScored
-            : userMessage === undefined && isConnectionError(error)
-              ? `${text.connectionLost} ${text.interrupted}`
+            : getErrorCode(error) === "game_replaced"
+              ? message
               : `${message} ${text.interrupted}`,
     );
 

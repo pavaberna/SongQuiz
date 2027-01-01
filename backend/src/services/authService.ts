@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 
 import {
   AUTH_SESSION_DURATION_SECONDS,
+  AUTH_SESSION_RENEWAL_AGE_SECONDS,
   getAllowedGoogleEmails,
   isAdminGoogleEmail,
 } from "../config/authConfig";
@@ -100,6 +101,15 @@ export function verifyAuthSessionToken(token: string): AuthUser {
     name: typeof decoded.name === "string" ? decoded.name : null,
     picture: typeof decoded.picture === "string" ? decoded.picture : null,
   };
+}
+
+export function shouldRenewAuthSession(token: string): boolean {
+  const decoded = jwt.decode(token, { json: true });
+
+  return (
+    typeof decoded?.iat === "number" &&
+    Date.now() / 1000 - decoded.iat >= AUTH_SESSION_RENEWAL_AGE_SECONDS
+  );
 }
 
 function getRequiredEnvironmentValue(name: string): string {

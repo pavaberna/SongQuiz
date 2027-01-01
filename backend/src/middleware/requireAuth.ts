@@ -1,11 +1,15 @@
 import type { NextFunction, Request, Response } from "express";
 
-import { AUTH_COOKIE_NAME } from "../config/authConfig";
+import { AUTH_COOKIE_NAME, getAuthCookieOptions } from "../config/authConfig";
 import {
   getRequestGameVersion,
   runWithAuthenticatedUser,
 } from "../lib/requestContext";
-import { verifyAuthSessionToken } from "../services/authService";
+import {
+  createAuthSessionToken,
+  shouldRenewAuthSession,
+  verifyAuthSessionToken,
+} from "../services/authService";
 import type { AuthUser } from "../types/auth";
 
 export function requireAuth(
@@ -28,6 +32,14 @@ export function requireAuth(
     res.clearCookie(AUTH_COOKIE_NAME, { path: "/" });
     res.status(401).json({ error: "The authentication session is invalid." });
     return;
+  }
+
+  if (shouldRenewAuthSession(sessionToken)) {
+    res.cookie(
+      AUTH_COOKIE_NAME,
+      createAuthSessionToken(user),
+      getAuthCookieOptions(),
+    );
   }
 
   res.locals.authUser = user;

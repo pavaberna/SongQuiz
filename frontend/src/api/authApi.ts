@@ -1,6 +1,6 @@
-import type { ApiErrorResponse } from "../types/api";
 import type { AuthResponse, AuthUser } from "../types/auth";
 import { API_BASE_URL } from "./apiConfig";
+import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
 
 export async function getAuthenticatedUser(): Promise<AuthUser | null> {
@@ -30,11 +30,7 @@ export async function loginWithGoogle(
   });
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(errorData?.error ?? "Google authentication failed.");
+    throw await readApiError(response, "Google authentication failed.");
   }
 
   const data = (await response.json()) as AuthResponse;

@@ -1,10 +1,10 @@
-import type { ApiErrorResponse } from "../types/api";
 import type {
   TranscribeAudioOptions,
   TranscriptionResponse,
 } from "../types/speech";
 import { TRANSCRIPTION_TIMEOUT_MS } from "../config/waiting";
 import { API_BASE_URL } from "./apiConfig";
+import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
 
 export async function transcribeAudio(
@@ -30,12 +30,9 @@ export async function transcribeAudio(
   );
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-    throw new Error(
-      errorData?.error ??
-        `Transcription failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Transcription failed with status ${response.status}.`,
     );
   }
 

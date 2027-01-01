@@ -1,4 +1,3 @@
-import type { ApiErrorResponse } from "../types/api";
 import type {
   GameCommand,
   GameCommandResponse,
@@ -6,6 +5,7 @@ import type {
 } from "../types/gameCommand";
 import { COMMAND_TIMEOUT_MS } from "../config/waiting";
 import { API_BASE_URL } from "./apiConfig";
+import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
 
 let activeEndCommand: Promise<unknown> = Promise.resolve();
@@ -47,13 +47,9 @@ async function postGameCommand(
   );
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Game command failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Game command failed with status ${response.status}.`,
     );
   }
 

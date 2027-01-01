@@ -1,6 +1,6 @@
-import type { ApiErrorResponse } from "../types/api";
 import type { ReplayDecisionResponse } from "../types/replay";
 import { API_BASE_URL } from "./apiConfig";
+import { readApiError } from "./apiError";
 import { apiFetch } from "./apiFetch";
 
 export async function submitReplayDecision(
@@ -19,13 +19,9 @@ export async function submitReplayDecision(
   });
 
   if (!response.ok) {
-    const errorData = (await response
-      .json()
-      .catch(() => null)) as ApiErrorResponse | null;
-
-    throw new Error(
-      errorData?.error ??
-        `Submitting the replay decision failed with status ${response.status}.`,
+    throw await readApiError(
+      response,
+      `Submitting the replay decision failed with status ${response.status}.`,
     );
   }
 

@@ -162,12 +162,16 @@ app.post("/api/auth/google", async (req, res) => {
     res.json({ user });
   } catch (error) {
     if (error instanceof GoogleAccountNotAllowedError) {
-      res.status(403).json({ error: error.message });
+      res
+        .status(403)
+        .json({ error: error.message, code: "account_not_allowed" });
       return;
     }
 
     console.warn("Google authentication failed:", error);
-    res.status(401).json({ error: "Google authentication failed." });
+    res
+      .status(401)
+      .json({ error: "Google authentication failed.", code: "login_failed" });
   }
 });
 

@@ -3,6 +3,7 @@ import { LoaderCircle, Radio } from "lucide-react";
 import { useState } from "react";
 
 import { AppFooter } from "../../components/layout/AppFooter";
+import { getErrorMessage } from "../../utils/errorMessages";
 import { useAuth } from "./authContext";
 
 export function LoginPage() {
@@ -23,9 +24,7 @@ export function LoginPage() {
       await login(credential);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Nem sikerült bejelentkezni.",
+        getErrorMessage(error, "hu") ?? "Nem sikerült bejelentkezni.",
       );
     } finally {
       setIsSubmitting(false);

@@ -1,7 +1,8 @@
 import type { CookieOptions } from "express";
 
 export const AUTH_COOKIE_NAME = "songquiz_session";
-export const AUTH_SESSION_DURATION_SECONDS = 12 * 60 * 60;
+export const AUTH_SESSION_DURATION_SECONDS = 7 * 24 * 60 * 60;
+export const AUTH_SESSION_RENEWAL_AGE_SECONDS = 24 * 60 * 60;
 
 export function getAllowedGoogleEmails(): Set<string> {
   const rawEmails = process.env.ALLOWED_GOOGLE_EMAILS;
