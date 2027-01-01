@@ -17,7 +17,11 @@ import {
   normalizeAnswerWords,
 } from "../utils/answerWords";
 import { getCoreTitle, getMainArtist } from "../utils/trackIdentity";
-import { soundsLikeArtist, soundsLikeTitle } from "../utils/soundsLike";
+import {
+  saysWholeTitle,
+  soundsLikeArtist,
+  soundsLikeTitle,
+} from "../utils/soundsLike";
 import { isQuotedFromAnswer } from "./answerEvidenceService";
 import {
   GEMINI_LIGHT_FALLBACK_MODEL,
@@ -232,6 +236,9 @@ function parseJudgeResponse(
   const titleCorrect =
     claimsTitle &&
     titleSound !== "none" &&
+    (!params.titleOnly ||
+      (saysWholeTitle(params.playerAnswer, params.correctTitle) ??
+        parsed.fullTitleMatch)) &&
     isQuotedFromAnswer(
       parsed.titleQuote,
       params.playerAnswer,

@@ -4,6 +4,7 @@ import {
   MAX_HUNGARIAN_SONG_RATIO,
   MIN_HUNGARIAN_SONG_RATIO,
 } from "../config/songRules";
+import { pickCurationFocus } from "../prompts/difficultyRules";
 import { buildSongListPrompt } from "../prompts/songListPrompt";
 import type {
   GeneratedSong,
@@ -11,6 +12,7 @@ import type {
   GenerateSongListParams,
 } from "../types/song";
 import { buildSongListResponseSchema } from "../schemas/songListSchema";
+import { orderByDifficulty } from "./songDifficultyService";
 import { getPopularityTierCounts, shuffleSongs } from "./songDiversityService";
 import {
   getRequestedGenres,
@@ -39,13 +41,6 @@ import { AppError } from "../utils/appError";
 import { isYearInMusicPeriod } from "../utils/musicPeriod";
 
 const RECENT_ARTIST_SONG_COUNT = 40;
-
-const CURATION_FOCUSES = [
-  "Balance radio hits, fan favourites, and overlooked tracks.",
-  "Prefer recognizable songs that are not always the first obvious quiz choice.",
-  "Mix commercial hits with credible local, alternative, and cult favourites.",
-  "Explore different artists and scenes while preserving Hungarian cultural relevance.",
-] as const;
 
 const WEB_SEARCH_INSTRUCTION = `
 
@@ -194,9 +189,9 @@ async function generateSongListWithTrace(
     generatedSongCount,
     effectiveSongMode,
   );
+  const difficulty = params.difficulty ?? "mixed";
   const popularityTierCounts = getPopularityTierCounts(generatedSongCount);
-  const curationFocus =
-    CURATION_FOCUSES[Math.floor(Math.random() * CURATION_FOCUSES.length)];
+  const curationFocus = pickCurationFocus(difficulty);
 
   const basePrompt = buildSongListPrompt({
     ...params,
@@ -357,5 +352,5 @@ async function generateSongListWithTrace(
     );
   }
 
-  return shuffleSongs(filteredSongs);
+  return orderByDifficulty(shuffleSongs(filteredSongs), difficulty);
 }

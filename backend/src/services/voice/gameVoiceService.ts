@@ -14,7 +14,7 @@ export function createAnswerVoiceInstruction(
   let key: VoiceLineKey;
 
   if (result.session.mode === "artist") {
-    key = titleCorrect && !result.skipped ? "answer_perfect" : "answer_title_miss";
+    key = titleCorrect && !result.skipped ? "answer_title_hit" : "answer_title_miss";
   } else if (result.skipped) {
     key = "answer_skipped";
   } else if (perfectMatch) {

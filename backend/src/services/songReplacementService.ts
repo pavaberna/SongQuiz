@@ -23,7 +23,8 @@ import {
 } from "./gameSessionStore";
 import { generateSongList } from "./geminiMusicCurator";
 import { findMatchingCachedSongs, trackToStoredSong } from "./songCacheFallbackService";
-import { shuffleSongs } from "./songDiversityService";
+import { orderByDifficulty } from "./songDifficultyService";
+import { rankTiersByViews, shuffleSongs } from "./songDiversityService";
 import {
   addSongToHistory,
   partitionSongsByHistory,
@@ -105,6 +106,8 @@ async function findNewSong(
 
   const artist = session.mode === "artist" ? session.artist : undefined;
   const songList = await readSongListOfGame(session);
+  const shuffleByDifficulty = (songs: StoredSong[]): StoredSong[] =>
+    orderByDifficulty(shuffleSongs(songs), songList?.request.difficulty);
   const history = await readSongHistory();
   const playedTitles = artist
     ? await readPlayedArtistTitles(getArtistKey(artist))
@@ -118,7 +121,10 @@ async function findNewSong(
     (
       await orEmpty(async () => {
         if (artist) {
-          return findArtistTracks(artist);
+          return rankTiersByViews(
+            await findArtistTracks(artist),
+            () => artist,
+          );
         }
 
         return songList ? findMatchingCachedSongs(songList) : [];
@@ -137,11 +143,11 @@ async function findNewSong(
   const steps: [SongReplacementSource, () => Promise<GameSong | null>][] = [
     [
       "song_list",
-      () => findEmbeddableSong(shuffleSongs(listSongs.freshSongs)),
+      () => findEmbeddableSong(shuffleByDifficulty(listSongs.freshSongs)),
     ],
     [
       "database",
-      () => findEmbeddableSong(shuffleSongs(matchingSongs.freshSongs)),
+      () => findEmbeddableSong(shuffleByDifficulty(matchingSongs.freshSongs)),
     ],
     ["youtube_lookup", () => lookUpSong(untriedSongs, isUsable)],
     [
@@ -220,9 +226,10 @@ async function generateNewSongs(
 ): Promise<StoredSong[]> {
   if (session.mode === "artist") {
     return session.artist
-      ? shuffleSongs(await getArtistCatalog(session.artist)).map(
-          withoutYoutubeData,
-        )
+      ? orderByDifficulty(
+          shuffleSongs(await getArtistCatalog(session.artist)),
+          songList?.request.difficulty,
+        ).map(withoutYoutubeData)
       : [];
   }
 

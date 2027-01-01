@@ -7,7 +7,8 @@ import {
   matchesEveryRequestedGenre,
   getRequestedGenres,
 } from "./songGenreService";
-import { shuffleSongs } from "./songDiversityService";
+import { orderByDifficulty } from "./songDifficultyService";
+import { rankTiersByViews, shuffleSongs } from "./songDiversityService";
 import {
   getUniqueSongs,
   partitionSongsByHistory,
@@ -71,10 +72,11 @@ export async function addCachedTracksToCurrentSongList(): Promise<CacheFallbackR
     embeddableCachedSongs,
     songHistory,
   );
-  const fallbackSongs = [...shuffleSongs(freshSongs), ...recentSongs].slice(
-    0,
-    missingBeforeFallback,
-  );
+  const { difficulty } = songList.request;
+  const fallbackSongs = [
+    ...orderByDifficulty(shuffleSongs(freshSongs), difficulty),
+    ...orderByDifficulty(recentSongs, difficulty),
+  ].slice(0, missingBeforeFallback);
   const reusedSongCount = Math.max(fallbackSongs.length - freshSongs.length, 0);
 
   if (reusedSongCount > 0) {
@@ -110,17 +112,28 @@ export async function findMatchingCachedSongs(
     await interpretGenreRequest(songList.request.genre).catch(() => null),
   );
 
-  return getUniqueSongs(
+  const matchingSongs = rankTiersByViews(
     cachedTracks
       .filter(
         (track) =>
-          !songList.songs.some((song) => songsHaveSameIdentity(song, track)) &&
           matchesEveryRequestedGenre(track.genres, requestedGenres) &&
           matchesSongOrigin(track.originCountry, songMode),
       )
       .map(trackToStoredSong)
       .filter(hasPlayableYoutubeData),
+    getPopularityGroup,
   );
+
+  return getUniqueSongs(
+    matchingSongs.filter(
+      (track) =>
+        !songList.songs.some((song) => songsHaveSameIdentity(song, track)),
+    ),
+  );
+}
+
+function getPopularityGroup(song: StoredSong): string {
+  return `${song.originCountry === "HU" ? "hungarian" : "foreign"} ${Math.floor(song.year / 10)}`;
 }
 
 export function trackToStoredSong(track: Track): StoredSong {

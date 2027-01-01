@@ -1,10 +1,11 @@
 import type { GameLanguage } from "./language";
-import type { GameMode, HungarianSongMode } from "./settings";
+import type { Difficulty, GameMode, HungarianSongMode } from "./settings";
 
 export type GenerateSongRequest = {
   mode: GameMode;
   artist?: string;
   decade: string;
+  difficulty: Difficulty;
   genre: string;
   language: GameLanguage;
   players: number;

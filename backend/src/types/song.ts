@@ -11,6 +11,8 @@ export type SongPopularityTier =
   | "familiar"
   | "discovery";
 
+export type Difficulty = "easy" | "medium" | "hard" | "mixed";
+
 export type GameMode = "classic" | "artist";
 
 export type GenerateSongListParams = {
@@ -21,6 +23,7 @@ export type GenerateSongListParams = {
   genre: string;
   language?: GameLanguage;
   hungarianSongMode: HungarianSongMode;
+  difficulty?: Difficulty;
   songsPerPlayer: number;
 };
 

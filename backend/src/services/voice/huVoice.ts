@@ -155,6 +155,8 @@ export const huVoiceLines: VoiceLineCatalog = {
   artist_confirm: ({ artist }) => `Azt értettem: ${artist}. Indulhat a játék?`,
   explain_rules_artist:
     "A játék egyszerű: minden játékosnak lejátszok egy részletet a kiválasztott előadó egyik dalából. Amikor a dal véget ért, csak a szám címét kell bemondani. Ha jó, 10 pont, ha nem, 0 pont. Készen álltok? Akkor kezdjük!",
+  answer_title_hit: ({ points }) =>
+    `Gratulálok, a válasz helyes. ${points} pontot kapsz.`,
   answer_title_miss: ({ correctTitle }) =>
     `Sajnos nem talált. A helyes cím: ${correctTitle}.`,
 };

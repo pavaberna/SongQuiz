@@ -269,7 +269,7 @@ describe("submitAnswer", () => {
       const result = await submitAnswer("Passionfruit");
 
       expect(result).toMatchObject({ pointsAwarded: 10, skipped: false });
-      expect(createAnswerVoiceInstruction(result).key).toBe("answer_perfect");
+      expect(createAnswerVoiceInstruction(result).key).toBe("answer_title_hit");
     }));
 });
 

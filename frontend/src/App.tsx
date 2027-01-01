@@ -375,6 +375,7 @@ function App() {
       request = {
         artist: artistName,
         decade: "mixed",
+        difficulty: settings.difficulty,
         genre: "",
         hungarianSongMode: settings.hungarianSongMode,
         language,
@@ -429,6 +430,7 @@ function App() {
 
       request = {
         decade: trimmedDecade,
+        difficulty: settings.difficulty,
         genre: trimmedGenre,
         hungarianSongMode: settings.hungarianSongMode,
         language,

@@ -46,6 +46,11 @@ export function readSavedSettings(): GameSettings {
   const booleans = [true, false] as const;
 
   return {
+    difficulty: oneOf(
+      saved.difficulty,
+      ["easy", "medium", "hard", "mixed"],
+      defaults.difficulty,
+    ),
     gameMode: oneOf(saved.gameMode, ["classic", "artist"], defaults.gameMode),
     hungarianSongMode: oneOf(
       saved.hungarianSongMode,

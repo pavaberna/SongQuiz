@@ -1,8 +1,11 @@
 import type { GameSong } from "../types/game";
 import type {
+  Difficulty,
   GeneratedSong,
   SongPopularityTier,
+  StoredSong,
 } from "../types/song";
+import { orderByDifficulty } from "./songDifficultyService";
 
 const MAINSTREAM_RATIO = 0.35;
 const DISCOVERY_RATIO = 0.25;
@@ -39,7 +42,17 @@ export function shuffleSongs<T>(songs: T[]): T[] {
 export function selectDiverseGameSongs(
   songs: GameSong[],
   targetSongCount: number,
+  difficulty: Difficulty = "mixed",
 ): GameSong[] {
+  if (difficulty !== "mixed") {
+    return shuffleSongs(
+      orderByDifficulty(shuffleSongs(songs), difficulty).slice(
+        0,
+        targetSongCount,
+      ),
+    );
+  }
+
   const effectiveTiers = getEffectivePopularityTiers(songs);
   const targetCounts = getPopularityTierCounts(targetSongCount);
   const selectedSongs: GameSong[] = [];
@@ -72,13 +85,34 @@ export function selectDiverseGameSongs(
   return shuffleSongs(selectedSongs);
 }
 
+export function rankTiersByViews(
+  songs: StoredSong[],
+  getGroup: (song: StoredSong) => string,
+): StoredSong[] {
+  const groups = new Map<string, StoredSong[]>();
+
+  for (const song of songs) {
+    const group = getGroup(song);
+    groups.set(group, [...(groups.get(group) ?? []), song]);
+  }
+
+  return [...groups.values()].flatMap((groupSongs) => {
+    const tiers = getEffectivePopularityTiers(groupSongs);
+
+    return groupSongs.map((song) => ({
+      ...song,
+      popularityTier: tiers.get(getSongKey(song)) ?? song.popularityTier,
+    }));
+  });
+}
+
 function getEffectivePopularityTiers(
-  songs: GameSong[],
+  songs: StoredSong[],
 ): Map<string, SongPopularityTier> {
   const tiers = new Map<string, SongPopularityTier>();
   const songsWithViews = songs
     .filter(
-      (song): song is GameSong & { viewCount: number } =>
+      (song): song is StoredSong & { viewCount: number } =>
         typeof song.viewCount === "number",
     )
     .sort((firstSong, secondSong) => secondSong.viewCount - firstSong.viewCount);
@@ -110,7 +144,7 @@ function getEffectivePopularityTiers(
   return tiers;
 }
 
-function getSongKey(song: GameSong): string {
+function getSongKey(song: StoredSong): string {
   return song.youtubeId ?? `${song.artist}\u0000${song.title}`;
 }
 

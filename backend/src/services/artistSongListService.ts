@@ -17,7 +17,8 @@ import {
   readPlayedArtistTitles,
 } from "./artistHistoryStore";
 import { findArtistTracks } from "./artistTrackService";
-import { shuffleSongs } from "./songDiversityService";
+import { orderByDifficulty, withoutOppositeTier } from "./songDifficultyService";
+import { rankTiersByViews, shuffleSongs } from "./songDiversityService";
 import { getUniqueSongs, songsHaveSameIdentity } from "./songHistoryStore";
 import { readCurrentSongList, saveCurrentSongListFile } from "./songListStore";
 
@@ -120,7 +121,7 @@ export async function addArtistDatabaseSongs(): Promise<StoredSong[]> {
   const newSongs = await pickArtistSongs(
     songList,
     artist,
-    await findArtistTracks(artist),
+    rankTiersByViews(await findArtistTracks(artist), () => artist),
   );
 
   songList.songs.push(...newSongs);
@@ -160,10 +161,15 @@ async function pickArtistSongs<T extends GeneratedSong>(
   songs: T[],
   count = songs.length,
 ): Promise<T[]> {
-  const available = songs.filter(
+  const { difficulty } = songList.request;
+  const allAvailable = songs.filter(
     (song) =>
       !songList.songs.some((listSong) => songsHaveSameIdentity(listSong, song)),
   );
+  const fittingSongs = withoutOppositeTier(allAvailable, difficulty);
+  const hasOnlyFittingSongs =
+    fittingSongs.length < allAvailable.length && fittingSongs.length >= count;
+  const available = hasOnlyFittingSongs ? fittingSongs : allAvailable;
   const { freshSongs: unplayed, recentSongs: played } = partitionByPlayedTitles(
     available,
     await readPlayedArtistTitles(getArtistKey(artist)),
@@ -177,9 +183,18 @@ async function pickArtistSongs<T extends GeneratedSong>(
     songList.startsNewArtistCycle = true;
   }
 
+  if (hasOnlyFittingSongs && unplayed.length < count) {
+    songList.startsNewArtistCycle = true;
+  }
+
+  const sortSongs = (songsToSort: T[]): T[] =>
+    difficulty === undefined || difficulty === "mixed"
+      ? interleaveTiers(songsToSort)
+      : orderByDifficulty(shuffleSongs(songsToSort), difficulty);
+
   return [
-    ...interleaveTiers(unplayed),
-    ...(songList.startsNewArtistCycle ? interleaveTiers(played) : []),
+    ...sortSongs(unplayed),
+    ...(songList.startsNewArtistCycle ? sortSongs(played) : []),
   ].slice(0, count);
 }
 

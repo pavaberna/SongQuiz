@@ -240,7 +240,7 @@ export function SongPlayer({
 
   return (
     <div className="flex w-full max-w-[480px] flex-col gap-2.5">
-      <div className="song-player-frame relative h-[220px] w-full overflow-hidden rounded-[1.25rem] border border-cyan-400/25 bg-black shadow-[0_0_40px_rgba(6,182,212,0.18)] sm:h-[270px]">
+      <div className="relative h-[220px] w-full overflow-hidden rounded-[1.25rem] border border-cyan-400/25 bg-black shadow-[0_0_40px_rgba(6,182,212,0.18)] sm:h-[270px]">
         <YouTube
           className="h-full w-full"
           iframeClassName="h-full w-full"

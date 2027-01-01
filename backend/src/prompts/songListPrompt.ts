@@ -1,5 +1,6 @@
 import type { GenerateSongListParams } from "../types/song";
 import type { PopularityTierCounts } from "../services/songDiversityService";
+import { buildChoiceRules, buildPopularityRules } from "./difficultyRules";
 
 type BuildSongListPromptParams = GenerateSongListParams & {
   curationFocus: string;
@@ -96,9 +97,7 @@ function buildVarietyRules(params: BuildSongListPromptParams): string {
 
   return `
 
-6. Variety plan for this game (players complained that the same songs keep coming back):${yearRules}${genreRules}${recentArtistRules}
-   - For every slot think of several fitting songs first, then choose one that is well known but is not the first that comes to mind.
-   - Do not return an artist's single most famous song by default: other hits of the same artist are just as good.`;
+6. Variety plan for this game (players complained that the same songs keep coming back):${yearRules}${genreRules}${recentArtistRules}${buildChoiceRules(params.difficulty ?? "mixed")}`;
 }
 
 function buildSongOriginRules(params: BuildSongListPromptParams): string {
@@ -137,6 +136,7 @@ function buildSongOriginRules(params: BuildSongListPromptParams): string {
 }
 
 export function buildSongListPrompt(params: BuildSongListPromptParams): string {
+  const difficulty = params.difficulty ?? "mixed";
   const requestedPeriodText =
     params.decade === "mixed"
       ? "Any year or decade (balanced random mix)"
@@ -185,14 +185,7 @@ ${buildSongOriginRules(params)}
 3. Strict exclusions:
    - Do not include local stars from other countries who are unknown to Hungarian audiences, even if they have millions of views in their home countries.
    - Every international song must be culturally recognizable to an average Hungarian music listener.
-
-4. Popularity diversity:
-   - Include exactly ${params.popularityTierCounts.mainstream} mainstream songs: major hits with very high YouTube reach and broad recognition in Hungary.
-   - Include exactly ${params.popularityTierCounts.familiar} familiar songs: established songs with meaningful reach that are recognizable but are not the most predictable chart leaders.
-   - Include exactly ${params.popularityTierCounts.discovery} discovery songs: lower-view, cult, local, alternative, or overlooked songs that still have a real audience in Hungary.
-   - A discovery song must never be an obscure regional hit that is unknown in Hungary.
-   - Set popularityTier to "mainstream", "familiar", or "discovery" according to these definitions.
-   - Do not sort the output by popularity, artist, title, or year. Mix all three tiers throughout the array.
+${buildPopularityRules(difficulty, params.popularityTierCounts)}
 
 5. Recently generated songs that must not be returned:
 ${excludedSongsText}${buildVarietyRules(params)}
@@ -200,8 +193,7 @@ ${excludedSongsText}${buildVarietyRules(params)}
 General rules:
 - Return exactly ${params.generatedSongCount} items.
 - Do not include duplicate songs.
-- Do not repeatedly default to the most obvious artist or song for this setup.
-- Vary artists: avoid using the same artist more than once unless the requested pool would otherwise be too small.
+${difficulty === "easy" ? "" : "- Do not repeatedly default to the most obvious artist or song for this setup.\n"}- Vary artists: avoid using the same artist more than once unless the requested pool would otherwise be too small.
 - Use real, existing songs only.
 - The artist field must include every officially credited primary, co-primary, and featured artist. Never omit collaborating artists or shorten a multi-artist credit to only the first artist.
 

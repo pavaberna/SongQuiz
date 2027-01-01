@@ -20,7 +20,7 @@ INPUT DATA:
 ${
   params.titleOnly
     ? `
-ARTIST MODE: The artist is already known to the player, who only has to say the song title. Judge the title only. Ignore the artist completely: set "artistCorrect" and "fullArtistMatch" to false, leave "artistQuote" empty, and do not mention the artist in the reason.
+ARTIST MODE: The artist is already known to the player, who only has to say the song title. Judge the title only. Ignore the artist completely: set "artistCorrect" and "fullArtistMatch" to false, leave "artistQuote" empty, and do not mention the artist in the reason. The player must say the whole title: if a meaningful word is missing, "fullTitleMatch" is false.
 `
     : ""
 }

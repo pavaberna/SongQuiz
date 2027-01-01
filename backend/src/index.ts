@@ -70,6 +70,7 @@ import type { TranscriptionContext } from "./types/speech";
 import type { GameMode, HungarianSongMode } from "./types/song";
 import { generateArtistSongList } from "./services/artistSongListService";
 import { interpretArtistRequest } from "./services/artistInterpretationService";
+import { parseDifficulty } from "./services/songDifficultyService";
 import { shuffleSongs } from "./services/songDiversityService";
 import {
   getUniqueSongs,
@@ -426,6 +427,12 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
     }
 
     const hungarianSongMode = rawHungarianSongMode as HungarianSongMode;
+    const difficulty = parseDifficulty(req.body.difficulty);
+
+    if (difficulty === null) {
+      res.status(400).json({ error: "Invalid difficulty." });
+      return;
+    }
 
     if (
       !Number.isInteger(players) ||
@@ -461,6 +468,7 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
           genre: "",
           language,
           hungarianSongMode,
+          difficulty,
           songsPerPlayer,
         });
       });
@@ -485,6 +493,7 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       genre,
       language,
       hungarianSongMode,
+      difficulty,
       songsPerPlayer,
     };
     const savedSongList = await runOnce(requestId, async () => {

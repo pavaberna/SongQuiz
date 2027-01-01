@@ -163,6 +163,38 @@ describe("judgeSongAnswer", () => {
     },
   );
 
+  it.each([
+    ["In the Echo.", "LOST IN THE ECHO", false],
+    ["Ez velem.", "Vetkezz velem", false],
+    ["Smells like teen", "Smells Like Teen Spirit", false],
+    ["Slap This", "Slap This RMX", true],
+    ["Bulibuli!", "Kanbuli", false],
+    ["Kibédi", "Skibidi", true],
+    ["szerintem ez a Forradalza", "Faradenza", true],
+    ["Everybody", "Everybody (Little Big Are Back)", true],
+    ["lávv téksz óver", "Love Takes Over", true],
+  ])(
+    "in artist mode %j for %s is accepted: %s",
+    async (playerAnswer, correctTitle, isAccepted) => {
+      geminiReplies(
+        verdict({
+          titleQuote: playerAnswer,
+          titleCorrect: true,
+          fullTitleMatch: true,
+        }),
+      );
+
+      const judged = await judgeSongAnswer({
+        playerAnswer,
+        correctArtist: "Valaki",
+        correctTitle,
+        titleOnly: true,
+      });
+
+      expect(judged.titleCorrect).toBe(isAccepted);
+    },
+  );
+
   it("rejects an incomplete Gemini reply", async () => {
     geminiReplies({ artistCorrect: true });
 

@@ -4,6 +4,9 @@ export type SoundMatch = "none" | "partial" | "full";
 
 const PARTIAL_SIMILARITY = 0.5;
 const FULL_SIMILARITY = 0.6;
+const WHOLE_TITLE_SIMILARITY = 0.7;
+const MAX_ACRONYM_LETTERS = 6;
+const VERSION_LABEL = /\s+(?:radio\s+edit|rmx|remix|version)\s*$/i;
 const SINGLE_WORD_WEIGHT = 0.9;
 const MIN_FUZZY_WORD_LENGTH = 4;
 const MIN_CONSONANTS = 3;
@@ -52,7 +55,8 @@ function isAcronym(text: string): boolean {
 
   return (
     words.length > 0 &&
-    words.every((word) => word.length <= 4 && word === word.toUpperCase())
+    words.join("").length <= MAX_ACRONYM_LETTERS &&
+    words.every((word) => word === word.toUpperCase())
   );
 }
 
@@ -132,25 +136,38 @@ function getBestSimilarity(answerWords: string[], target: string): number {
   return best;
 }
 
-function compareSounds(answer: string, variants: string[]): SoundMatch {
-  const answerWords = getSpokenWords(answer);
+function getComparableTargets(variants: string[]): string[][] | null {
   const targets = variants
     .map(getSpokenWords)
     .filter((targetWords) => targetWords.length > 0);
 
-  if (
-    targets.length === 0 ||
+  return targets.length === 0 ||
     variants.some(isAcronym) ||
     targets.some((targetWords) => /[^a-z]/.test(targetWords.join("")))
-  ) {
-    return "full";
-  }
+    ? null
+    : targets;
+}
 
-  const similarity = Math.max(
+function getTargetSimilarity(
+  answerWords: string[],
+  targets: string[][],
+): number {
+  return Math.max(
     ...targets.map((targetWords) =>
       getBestSimilarity(answerWords, targetWords.join("")),
     ),
   );
+}
+
+function compareSounds(answer: string, variants: string[]): SoundMatch {
+  const answerWords = getSpokenWords(answer);
+  const targets = getComparableTargets(variants);
+
+  if (targets === null) {
+    return "full";
+  }
+
+  const similarity = getTargetSimilarity(answerWords, targets);
 
   if (similarity >= FULL_SIMILARITY) {
     return "full";
@@ -174,4 +191,17 @@ export function soundsLikeArtist(answer: string, artist: string): SoundMatch {
 
 export function soundsLikeTitle(answer: string, title: string): SoundMatch {
   return compareSounds(answer, [title, getCoreTitle(title)]);
+}
+
+export function saysWholeTitle(answer: string, title: string): boolean | null {
+  const targets = getComparableTargets([
+    title,
+    getCoreTitle(title),
+    title.replace(VERSION_LABEL, ""),
+  ]);
+
+  return targets === null
+    ? null
+    : getTargetSimilarity(getSpokenWords(answer), targets) >=
+        WHOLE_TITLE_SIMILARITY;
 }

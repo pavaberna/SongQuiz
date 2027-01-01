@@ -914,6 +914,7 @@ function selectGameSongs(
   const selectedFreshSongs = selectDiverseGameSongs(
     freshSongs,
     Math.min(currentSongList.targetSongCount, freshSongs.length),
+    currentSongList.request.difficulty,
   );
   const reusedSongCount =
     currentSongList.targetSongCount - selectedFreshSongs.length;
@@ -923,6 +924,7 @@ function selectGameSongs(
       : selectDiverseGameSongs(
           recentSongs,
           Math.min(reusedSongCount, recentSongs.length),
+          currentSongList.request.difficulty,
         );
 
   if (reusedSongs.length > 0) {

@@ -58,6 +58,8 @@ export const enVoiceLines: VoiceLineCatalog = {
   artist_confirm: ({ artist }) => `I understood: ${artist}. Shall we start?`,
   explain_rules_artist:
     "The game is simple: every player hears a part of a song by the chosen artist. When the song ends, say only the song title. A correct title is worth 10 points, a wrong one 0. Ready? Let's start!",
+  answer_title_hit: ({ points }) =>
+    `Congratulations, your answer is correct. You get ${points} points.`,
   answer_title_miss: ({ correctTitle }) =>
     `Not quite. The correct title is ${correctTitle}.`,
 };

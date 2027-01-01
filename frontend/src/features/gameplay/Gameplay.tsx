@@ -725,7 +725,7 @@ export function Gameplay({
   }
 
   return (
-    <main className="song-screen flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-5 text-foreground sm:px-8 sm:py-6">
+    <main className="song-screen song-gameplay flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-5 text-foreground sm:px-8 sm:py-6">
       <AppHeader
         centerContent={
           phase === "finished" ? (
@@ -763,7 +763,7 @@ export function Gameplay({
 
       <section className="song-gameplay-content song-fade-in flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-5 self-center py-6">
         {phase !== "finished" && (
-          <div className="flex w-full max-w-[480px] flex-col items-center gap-5">
+          <div className="song-gameplay-player flex w-full max-w-[480px] flex-col items-center gap-5">
             <div className="flex w-full items-center justify-between rounded-2xl border border-neutral-800 bg-neutral-950/75 px-5 py-3 shadow-[0_0_24px_rgba(217,70,239,0.14)] backdrop-blur">
               <p className="text-sm font-black uppercase tracking-[0.18em] text-cyan-300">
                 {text.round}: {currentRound.roundNumber}
@@ -819,7 +819,7 @@ export function Gameplay({
         )}
 
         {phase === "result" && answerResponse !== null && (
-          <div className="w-full max-w-[480px] rounded-2xl border border-cyan-400/30 bg-neutral-950/80 px-5 py-5 text-center shadow-[0_0_30px_rgba(6,182,212,0.16)] backdrop-blur">
+          <div className="song-result-card w-full max-w-[480px] rounded-2xl border border-cyan-400/30 bg-neutral-950/80 px-5 py-5 text-center shadow-[0_0_30px_rgba(6,182,212,0.16)] backdrop-blur">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-300">
               {text.correctAnswer}
             </p>

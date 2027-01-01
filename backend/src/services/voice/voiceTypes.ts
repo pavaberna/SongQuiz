@@ -28,6 +28,7 @@ export const voiceLineKeys = [
   "artist_confirm",
   "explain_rules_artist",
   "answer_title_miss",
+  "answer_title_hit",
 ] as const;
 
 export type VoiceLineKey = (typeof voiceLineKeys)[number];
@@ -65,6 +66,7 @@ export const requiredVoiceLineParams: Partial<
 
   artist_confirm: ["artist"],
   answer_title_miss: ["correctTitle"],
+  answer_title_hit: ["points"],
 
   game_summary: ["playerScores", "winnerIds"],
   game_resumed: ["roundNumber", "playerId"],
