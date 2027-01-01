@@ -1,5 +1,6 @@
 import { submitAudioAnswer, submitSkippedAnswer } from "../../api/answerApi";
 import { ApiError } from "../../api/apiError";
+import { getErrorCode } from "../../utils/errorMessages";
 import {
   ANSWER_SUBMIT_ATTEMPTS,
   ANSWER_SUBMIT_RETRY_DELAY_MS,
@@ -41,7 +42,11 @@ export async function submitPendingAnswer(
         answer.hasFailed ? "always" : attempt > 1 ? "matched" : undefined,
       );
     } catch (error) {
-      if (signal.aborted || isUnreadableRecordingError(error)) {
+      if (
+        signal.aborted ||
+        isUnreadableRecordingError(error) ||
+        getErrorCode(error) === "game_replaced"
+      ) {
         throw error;
       }
 

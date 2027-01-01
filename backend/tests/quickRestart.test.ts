@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   runWithAuthenticatedUser,
-  startNewGameVersion,
+  startGameSetup,
 } from "../src/lib/requestContext";
 import {
   createGameSessionFromCurrentSongList,
@@ -61,14 +61,14 @@ describe("a quick restart after Stop", () => {
     const asUser = createUser();
     const gate = createGate();
     const oldGeneration = asUser(async () => {
-      startNewGameVersion();
+      startGameSetup();
       await gate.opened;
       return saveCurrentSongList(request, [createSong("Old", "Song")]);
     });
 
     await asUser(() => endGame("setup_stopped"));
     await asUser(async () => {
-      startNewGameVersion();
+      startGameSetup();
       await saveCurrentSongList(request, [createSong("New", "Song")]);
     });
     gate.open();
@@ -84,7 +84,7 @@ describe("a quick restart after Stop", () => {
     const gate = createGate();
 
     await asUser(async () => {
-      startNewGameVersion();
+      startGameSetup();
       const list = await saveCurrentSongList(request, []);
       await saveCurrentSongListFile({
         ...list,

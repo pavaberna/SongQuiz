@@ -35,6 +35,7 @@ import { AppLayout } from "./components/layout/AppLayout";
 import type { GameSettings } from "./types/settings";
 import type { ApiErrorCode } from "./types/api";
 import { ApiError } from "./api/apiError";
+import { setCurrentGameId } from "./api/gameIdentity";
 import {
   ensureMicrophoneAccess,
   unlockAudioRecording,
@@ -212,6 +213,7 @@ function App() {
           return;
         }
 
+        setCurrentGameId(session.id);
         setLanguage(session.language);
         setPlayers(session.players.length);
         if (session.mode === "artist") {
@@ -228,14 +230,6 @@ function App() {
             session.currentRound,
             session.currentRound.status,
             "page_reloaded",
-          );
-          void sendGameCommand("pause", { keepalive: true }).catch(
-            (error: unknown) => {
-              console.error(
-                "The restored game could only be paused locally.",
-                error,
-              );
-            },
           );
         }
       })
@@ -598,6 +592,7 @@ function App() {
     setTranscript(null);
     setGenre(null);
     setArtist(null);
+    setCurrentGameId(null);
     setCurrentRound(null);
     setIsRestoredGamePaused(false);
     setManualReplayPlayers(null);
@@ -650,6 +645,7 @@ function App() {
     setIsSetupPaused(false);
     stopVoicePlayback();
     stopSoundEffects();
+    setCurrentGameId(null);
     setCurrentRound(null);
     setIsRestoredGamePaused(false);
     setDecade(null);
@@ -701,7 +697,13 @@ function App() {
     handleGameEnd();
   }
 
+  function handleGameReplaced(): void {
+    handleGameEnd();
+    setStartError(getErrorReason("game_replaced", language));
+  }
+
   function handleGameEnd(): void {
+    setCurrentGameId(null);
     setupAbortControllerRef.current?.abort();
     setupAbortControllerRef.current = null;
     stopVoicePlayback();
@@ -729,6 +731,7 @@ function App() {
           initiallyPaused={isRestoredGamePaused}
           language={language}
           onGameEnd={handleGameEnd}
+          onGameReplaced={handleGameReplaced}
           onReplay={handleReplay}
           onRoundChange={setCurrentRound}
           onSettingsChange={handleSettingsChange}

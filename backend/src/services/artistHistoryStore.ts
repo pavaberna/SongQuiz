@@ -1,7 +1,9 @@
-import { mkdir, readFile, writeFile } from "fs/promises";
+import { readFile } from "fs/promises";
 import path from "path";
 
 import { getCurrentUserStorageKey } from "../lib/requestContext";
+import { runInUserQueue } from "../lib/userFileQueue";
+import { writeFileSafely } from "../lib/writeFileSafely";
 import type { StoredSong } from "../types/song";
 import { getCoreTitle } from "../utils/trackIdentity";
 
@@ -10,23 +12,19 @@ type ArtistHistoryFile = {
   artists: Record<string, { playedTitles: string[] }>;
 };
 
-function getArtistHistoryPaths(): { filePath: string; userRuntimeDir: string } {
-  const userRuntimeDir = path.join(
+function getArtistHistoryPath(): string {
+  return path.join(
     process.cwd(),
     "runtime",
     "users",
     getCurrentUserStorageKey(),
+    "artist-history.json",
   );
-
-  return {
-    filePath: path.join(userRuntimeDir, "artist-history.json"),
-    userRuntimeDir,
-  };
 }
 
 async function readArtistHistory(): Promise<ArtistHistoryFile> {
   try {
-    const content = await readFile(getArtistHistoryPaths().filePath, "utf-8");
+    const content = await readFile(getArtistHistoryPath(), "utf-8");
     const parsed = JSON.parse(content) as ArtistHistoryFile;
 
     return {
@@ -42,12 +40,23 @@ async function readArtistHistory(): Promise<ArtistHistoryFile> {
   }
 }
 
-async function saveArtistHistory(history: ArtistHistoryFile): Promise<void> {
-  const { filePath, userRuntimeDir } = getArtistHistoryPaths();
+async function changePlayedTitles(
+  artistKey: string,
+  change: (playedTitles: string[]) => string[],
+): Promise<void> {
+  await runInUserQueue(async () => {
+    const history = await readArtistHistory();
 
-  history.updatedAt = new Date().toISOString();
-  await mkdir(userRuntimeDir, { recursive: true });
-  await writeFile(filePath, JSON.stringify(history, null, 2), "utf-8");
+    history.artists[artistKey] = {
+      playedTitles: change(history.artists[artistKey]?.playedTitles ?? []),
+    };
+    history.updatedAt = new Date().toISOString();
+
+    await writeFileSafely(
+      getArtistHistoryPath(),
+      JSON.stringify(history, null, 2),
+    );
+  });
 }
 
 export function getArtistTitleKey(title: string): string {
@@ -79,21 +88,15 @@ export async function addPlayedArtistSong(
   artistKey: string,
   song: Pick<StoredSong, "requestedTitle" | "title">,
 ): Promise<void> {
-  const history = await readArtistHistory();
-  const playedTitles = history.artists[artistKey]?.playedTitles ?? [];
   const titleKeys = [song.title, song.requestedTitle ?? song.title].map(
     getArtistTitleKey,
   );
 
-  history.artists[artistKey] = {
-    playedTitles: [...new Set([...playedTitles, ...titleKeys])],
-  };
-  await saveArtistHistory(history);
+  await changePlayedTitles(artistKey, (playedTitles) => [
+    ...new Set([...playedTitles, ...titleKeys]),
+  ]);
 }
 
 export async function resetPlayedArtistTitles(artistKey: string): Promise<void> {
-  const history = await readArtistHistory();
-
-  history.artists[artistKey] = { playedTitles: [] };
-  await saveArtistHistory(history);
+  await changePlayedTitles(artistKey, () => []);
 }

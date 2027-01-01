@@ -30,7 +30,7 @@ const errorReasonMessages: Record<
     speech_to_text_error: () =>
       "A beszédfelismerő most nem elérhető. Próbáld újra kicsit később.",
     game_replaced: () =>
-      "Ezzel a fiókkal közben új játék indult, vagy a játékot leállították.",
+      "Ezt a játékot közben leállították, vagy ezzel a fiókkal egy másik eszközön játszanak.",
     account_not_allowed: () =>
       "Ezzel a Google-fiókkal nem lehet belépni, mert nincs az engedélyezettek között.",
     login_failed: () => "A Google-bejelentkezés nem sikerült. Próbáld újra.",
@@ -64,7 +64,7 @@ const errorReasonMessages: Record<
     speech_to_text_error: () =>
       "Speech recognition is not available right now. Try again a bit later.",
     game_replaced: () =>
-      "This game was ended or a new one was started with this account.",
+      "This game was ended, or this account is now playing on another device.",
     account_not_allowed: () =>
       "This Google account is not on the list of allowed accounts.",
     login_failed: () => "The Google login failed. Try again.",

@@ -1,31 +1,25 @@
-import { mkdir, readFile, writeFile } from "fs/promises";
+import { readFile } from "fs/promises";
 import path from "path";
 import {
   assertCurrentGameVersion,
   getCurrentUserStorageKey,
 } from "../lib/requestContext";
 import { runInUserQueue } from "../lib/userFileQueue";
+import { writeFileSafely } from "../lib/writeFileSafely";
 import type {
   CurrentSongListFile,
   GeneratedSong,
   GenerateSongListParams,
 } from "../types/song";
 
-function getSongListPaths(): {
-  currentSongListPath: string;
-  userRuntimeDir: string;
-} {
-  const userRuntimeDir = path.join(
+function getCurrentSongListPath(): string {
+  return path.join(
     process.cwd(),
     "runtime",
     "users",
     getCurrentUserStorageKey(),
+    "current-song-list.json",
   );
-
-  return {
-    currentSongListPath: path.join(userRuntimeDir, "current-song-list.json"),
-    userRuntimeDir,
-  };
 }
 
 export async function saveCurrentSongList(
@@ -47,7 +41,7 @@ export async function saveCurrentSongList(
 }
 
 export async function readCurrentSongList(): Promise<CurrentSongListFile> {
-  const { currentSongListPath } = getSongListPaths();
+  const currentSongListPath = getCurrentSongListPath();
   const fileContent = await readFile(currentSongListPath, "utf-8");
 
   assertCurrentGameVersion();
@@ -70,14 +64,12 @@ export async function readCurrentSongListIfExists(): Promise<CurrentSongListFile
 export async function saveCurrentSongListFile(
   fileContent: CurrentSongListFile,
 ): Promise<CurrentSongListFile> {
-  const { currentSongListPath, userRuntimeDir } = getSongListPaths();
-
+  const currentSongListPath = getCurrentSongListPath();
   const serializedContent = JSON.stringify(fileContent, null, 2);
 
   await runInUserQueue(async () => {
-    await mkdir(userRuntimeDir, { recursive: true });
     assertCurrentGameVersion();
-    await writeFile(currentSongListPath, serializedContent, "utf-8");
+    await writeFileSafely(currentSongListPath, serializedContent);
   });
 
   return fileContent;

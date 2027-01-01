@@ -168,6 +168,7 @@ export function Gameplay({
   initiallyPaused = false,
   language,
   onGameEnd,
+  onGameReplaced,
   onReplay,
   onRoundChange,
   onSettingsChange,
@@ -378,11 +379,23 @@ export function Gameplay({
     }
   }
 
+  function leaveReplacedGame(): void {
+    cancelAnswerRecording();
+    cancelReplayDecision();
+    cancelSongReplacement();
+    onGameReplaced();
+  }
+
   function handleGameplayFailure(
     error: unknown,
     userMessage?: string,
     source = "gameplay",
   ): void {
+    if (getErrorCode(error) === "game_replaced") {
+      leaveReplacedGame();
+      return;
+    }
+
     const microphoneProblem = getMicrophoneProblem(error);
     const message =
       userMessage ??
@@ -408,8 +421,6 @@ export function Gameplay({
           ? text.recordingUnreadable
           : error instanceof AnswerNotScoredError
             ? text.answerNotScored
-            : getErrorCode(error) === "game_replaced"
-              ? message
               : `${message} ${text.interrupted}`,
     );
 
@@ -685,6 +696,11 @@ export function Gameplay({
       onGameEnd();
     } catch (error) {
       if (isCancelledError(error) || error instanceof NobodyAnsweredError) {
+        return;
+      }
+
+      if (getErrorCode(error) === "game_replaced") {
+        leaveReplacedGame();
         return;
       }
 

@@ -18,7 +18,7 @@ import { findArtistTracks } from "./artistTrackService";
 import { logGameEvent } from "./gameLogStore";
 import { toLoggedSong } from "./gameSessionService";
 import {
-  readCurrentGameSession,
+  readGameOfRequest,
   saveCurrentGameSession,
 } from "./gameSessionStore";
 import { generateSongList } from "./geminiMusicCurator";
@@ -53,7 +53,7 @@ export async function replaceUnplayableSong(
   youtubeId: string,
   errorCode: number,
 ): Promise<GameSession> {
-  const session = await readCurrentGameSession();
+  const session = await readGameOfRequest();
 
   if (!isCurrentSongReplaceable(session, youtubeId)) {
     return session;
@@ -64,7 +64,7 @@ export async function replaceUnplayableSong(
   });
 
   const newSong = await findNewSong(session, youtubeId);
-  const latestSession = await readCurrentGameSession();
+  const latestSession = await readGameOfRequest();
 
   if (
     latestSession.id !== session.id ||

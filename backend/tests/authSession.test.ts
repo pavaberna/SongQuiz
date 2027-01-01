@@ -30,7 +30,10 @@ function visit(token: string): { newToken: string | null; status: number } {
   };
 
   requireAuth(
-    { cookies: { [AUTH_COOKIE_NAME]: token } } as unknown as Request,
+    {
+      cookies: { [AUTH_COOKIE_NAME]: token },
+      headers: {},
+    } as unknown as Request,
     res as unknown as Response,
     () => {
       result.status = 200;

@@ -8,6 +8,7 @@ export type GameplayProps = {
   initiallyPaused?: boolean;
   language: GameLanguage;
   onGameEnd: () => void;
+  onGameReplaced: () => void;
   onRoundChange: (round: GameRound) => void;
   onReplay: (setup: ReplaySetup) => Promise<void>;
   onSettingsChange: (settings: GameSettings) => void;

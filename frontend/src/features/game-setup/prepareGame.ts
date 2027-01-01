@@ -1,5 +1,6 @@
 import { ApiError } from "../../api/apiError";
 import { prepareGameSession } from "../../api/gameApi";
+import { setCurrentGameId } from "../../api/gameIdentity";
 import { withConnectionRetry } from "../../api/withConnectionRetry";
 import { createRequestId } from "../../utils/createRequestId";
 import type { PreparedGameSession } from "../../types/game";
@@ -19,6 +20,7 @@ export async function prepareGame(
     );
 
     if (result.ready) {
+      setCurrentGameId(result.session.id);
       return result.session;
     }
 

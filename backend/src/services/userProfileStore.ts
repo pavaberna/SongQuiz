@@ -1,7 +1,8 @@
-import { mkdir, readFile, readdir, writeFile } from "fs/promises";
+import { readFile, readdir } from "fs/promises";
 import path from "path";
 
 import { createUserStorageKey } from "../lib/requestContext";
+import { writeFileSafely } from "../lib/writeFileSafely";
 import type { AuthUser } from "../types/auth";
 
 export type StoredUserProfile = {
@@ -30,11 +31,9 @@ export async function saveUserProfile(user: AuthUser): Promise<void> {
     userStorageKey,
   };
 
-  await mkdir(userRuntimeDirectory, { recursive: true });
-  await writeFile(
+  await writeFileSafely(
     path.join(userRuntimeDirectory, "profile.json"),
     JSON.stringify(profile, null, 2),
-    "utf-8",
   );
 }
 

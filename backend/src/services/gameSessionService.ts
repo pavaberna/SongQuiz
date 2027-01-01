@@ -1,5 +1,9 @@
 import type { AnswerRecordingInfo } from "../types/gameLog";
-import { AppError, type AppErrorCode } from "../utils/appError";
+import {
+  AppError,
+  GameReplacedError,
+  type AppErrorCode,
+} from "../utils/appError";
 import type {
   GamePlayer,
   GameSong,
@@ -15,7 +19,12 @@ import type {
   GameLeaderboardEntry,
   ReplayDecisionResult,
 } from "../types/game";
-import { startNewGameVersion } from "../lib/requestContext";
+import {
+  assertOwnGameSetup,
+  cancelRunningRequests,
+  finishGameSetup,
+  getRequestGameDetails,
+} from "../lib/requestContext";
 import { readCurrentSongList } from "./songListStore";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
 import type {
@@ -27,7 +36,9 @@ import type { LoggedSong } from "../types/gameLog";
 import { logGameEvent } from "./gameLogStore";
 import {
   saveCurrentGameSession,
+  isGameOfRequest,
   readCurrentGameSession,
+  readGameOfRequest,
   deleteCurrentGameSession,
 } from "./gameSessionStore";
 import { randomUUID } from "node:crypto";
@@ -113,8 +124,10 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
     await resetPlayedArtistTitles(artistKey);
   }
 
+  const { clientId } = getRequestGameDetails();
   const session: GameSession = {
     id: randomUUID(),
+    ...(clientId === null ? {} : { clientId }),
     language: currentSongList.request.language ?? "hu",
     createdAt: new Date().toISOString(),
     status: "ready",
@@ -137,6 +150,7 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
   await logUnfinishedGameEnd("replaced_by_new_game");
 
   await saveCurrentGameSession(session);
+  finishGameSetup();
 
   await logGameEvent({
     kind: "game_start",
@@ -153,6 +167,8 @@ export async function createGameSessionFromCurrentSongList(): Promise<GameSessio
 export async function prepareGameSession(
   enrichmentLimit: number,
 ): Promise<PrepareGameSessionResult> {
+  assertOwnGameSetup();
+
   const startedAt = performance.now();
   const readiness = await getSongListReadiness();
 
@@ -309,7 +325,7 @@ export function toLoggedSong(song: StoredSong | GameSong): LoggedSong {
 }
 
 export async function startNextRound(): Promise<GameSession> {
-  const session = await readCurrentGameSession();
+  const session = await readGameOfRequest();
   if (session.status === "finished") {
     throw new Error(
       "Cannot start next round because the game is already finished.",
@@ -404,7 +420,7 @@ export async function startNextRound(): Promise<GameSession> {
 }
 
 export async function pauseGame(): Promise<GameSession> {
-  const session = await readCurrentGameSession();
+  const session = await readGameOfRequest();
 
   if (session.status === "finished") {
     return session;
@@ -424,14 +440,20 @@ export async function pauseGame(): Promise<GameSession> {
 }
 
 export async function resumeGame(): Promise<GameSession> {
-  const session = await readCurrentGameSession();
+  const session = await readGameOfRequest({ canTakeOver: true });
+  const { clientId } = getRequestGameDetails();
+  const isTakenOver = clientId !== null && session.clientId !== clientId;
 
   if (session.status === "finished") {
     return session;
   }
 
-  if (session.status === "in_progress") {
+  if (session.status === "in_progress" && !isTakenOver) {
     return session;
+  }
+
+  if (clientId !== null) {
+    session.clientId = clientId;
   }
 
   session.status = "in_progress";
@@ -443,7 +465,7 @@ export async function resumeGame(): Promise<GameSession> {
 }
 
 export async function finishGame(): Promise<GameSession> {
-  const session = await readCurrentGameSession();
+  const session = await readGameOfRequest();
 
   if (session.status === "finished") {
     return session;
@@ -461,8 +483,26 @@ export async function finishGame(): Promise<GameSession> {
 export async function endGame(
   reason: GameEndCommandReason = "unknown",
 ): Promise<EndGameResult> {
-  startNewGameVersion();
-  await logUnfinishedGameEnd(reason);
+  const session = await readCurrentGameSession().catch((error: unknown) => {
+    if (error instanceof GameReplacedError) {
+      throw error;
+    }
+
+    return null;
+  });
+  const isOwnGame =
+    session === null || isGameOfRequest(session, { canTakeOver: true });
+
+  cancelRunningRequests(isOwnGame);
+
+  if (!isOwnGame) {
+    return { deleted: false };
+  }
+
+  if (session !== null && session.status !== "finished") {
+    await logGameEnd(session, reason);
+  }
+
   await deleteCurrentGameSession();
 
   return { deleted: true };
@@ -502,7 +542,7 @@ export async function submitAnswer(
   recording?: AnswerRecordingInfo,
   offlineJudging?: OfflineJudging,
 ): Promise<SubmitAnswerResult> {
-  let session = await readCurrentGameSession();
+  let session = await readGameOfRequest();
 
   if (!session.currentRound) {
     throw new Error("There is no active round.");
@@ -592,7 +632,7 @@ export async function submitAnswer(
   const skipped = passKind !== "none" && points === 0;
   const judgedRound = currentRound;
 
-  session = await readCurrentGameSession();
+  session = await readGameOfRequest();
 
   if (
     !session.currentRound ||
@@ -697,7 +737,7 @@ export async function submitAnswer(
 }
 
 export async function getGameSummary(): Promise<GameSummary> {
-  const session = await readCurrentGameSession();
+  const session = await readGameOfRequest();
 
   const scores = session.players.map((player) => player.score);
 

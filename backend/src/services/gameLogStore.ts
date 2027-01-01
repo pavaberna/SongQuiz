@@ -1,10 +1,11 @@
-import { mkdir, readFile, rm, writeFile } from "fs/promises";
+import { readFile, rm } from "fs/promises";
 import path from "path";
 
 import {
   getCurrentUserStorageKey,
   hasCurrentUserContext,
 } from "../lib/requestContext";
+import { writeFileSafely } from "../lib/writeFileSafely";
 import type { GameLogEntry, GameLogEvent } from "../types/gameLog";
 
 const MAX_GAME_LOG_ENTRIES = 3000;
@@ -20,32 +21,22 @@ function isValidUserStorageKey(userStorageKey: string): boolean {
   );
 }
 
-function getGameLogPathsForUser(userStorageKey: string): {
-  gameLogPath: string;
-  userRuntimeDir: string;
-} {
+function getGameLogPathForUser(userStorageKey: string): string {
   if (!isValidUserStorageKey(userStorageKey)) {
     throw new Error("The user storage key is invalid.");
   }
 
-  const userRuntimeDir = path.join(
+  return path.join(
     process.cwd(),
     "runtime",
     "users",
     userStorageKey,
+    "test-log.json",
   );
-
-  return {
-    gameLogPath: path.join(userRuntimeDir, "test-log.json"),
-    userRuntimeDir,
-  };
 }
 
-function getGameLogPaths(): {
-  gameLogPath: string;
-  userRuntimeDir: string;
-} {
-  return getGameLogPathsForUser(getCurrentUserStorageKey());
+function getGameLogPath(): string {
+  return getGameLogPathForUser(getCurrentUserStorageKey());
 }
 
 async function readGameLogFile(gameLogPath: string): Promise<GameLogEntry[]> {
@@ -92,14 +83,13 @@ function enqueueWrite(
 export async function appendGameLogEntry(
   entry: GameLogEntry,
 ): Promise<void> {
-  const { gameLogPath, userRuntimeDir } = getGameLogPaths();
+  const gameLogPath = getGameLogPath();
 
   await enqueueWrite(gameLogPath, async () => {
     const currentLog = await readGameLogFile(gameLogPath);
     const updatedLog = [...currentLog, entry].slice(-MAX_GAME_LOG_ENTRIES);
 
-    await mkdir(userRuntimeDir, { recursive: true });
-    await writeFile(gameLogPath, JSON.stringify(updatedLog, null, 2), "utf-8");
+    await writeFileSafely(gameLogPath, JSON.stringify(updatedLog, null, 2));
   });
 }
 
@@ -127,7 +117,7 @@ export async function readGameLog(): Promise<GameLogEntry[]> {
 export async function readGameLogForUser(
   userStorageKey: string,
 ): Promise<GameLogEntry[]> {
-  const { gameLogPath } = getGameLogPathsForUser(userStorageKey);
+  const gameLogPath = getGameLogPathForUser(userStorageKey);
   const pendingWrite = pendingWrites.get(gameLogPath);
 
   if (pendingWrite) {
@@ -144,7 +134,7 @@ export async function clearGameLog(): Promise<void> {
 export async function clearGameLogForUser(
   userStorageKey: string,
 ): Promise<void> {
-  const { gameLogPath } = getGameLogPathsForUser(userStorageKey);
+  const gameLogPath = getGameLogPathForUser(userStorageKey);
 
   await enqueueWrite(gameLogPath, () => rm(gameLogPath, { force: true }));
 }

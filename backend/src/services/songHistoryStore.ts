@@ -1,7 +1,9 @@
-import { mkdir, readFile, writeFile } from "fs/promises";
+import { readFile } from "fs/promises";
 import path from "path";
 
 import { getCurrentUserStorageKey } from "../lib/requestContext";
+import { runInUserQueue } from "../lib/userFileQueue";
+import { writeFileSafely } from "../lib/writeFileSafely";
 import { getCoreTitle, getMainArtist } from "../utils/trackIdentity";
 import type {
   GeneratedSong,
@@ -15,25 +17,18 @@ export type SongReference = Pick<GeneratedSong, "artist" | "title"> & {
   youtubeId?: string | null;
 };
 
-function getSongHistoryPaths(): {
-  songHistoryPath: string;
-  userRuntimeDir: string;
-} {
-  const userRuntimeDir = path.join(
+function getSongHistoryPath(): string {
+  return path.join(
     process.cwd(),
     "runtime",
     "users",
     getCurrentUserStorageKey(),
+    "song-history.json",
   );
-
-  return {
-    songHistoryPath: path.join(userRuntimeDir, "song-history.json"),
-    userRuntimeDir,
-  };
 }
 
 export async function readSongHistory(): Promise<PlayedSongHistoryEntry[]> {
-  const { songHistoryPath } = getSongHistoryPaths();
+  const songHistoryPath = getSongHistoryPath();
 
   try {
     const content = await readFile(songHistoryPath, "utf-8");
@@ -50,31 +45,30 @@ export async function readSongHistory(): Promise<PlayedSongHistoryEntry[]> {
 }
 
 export async function addSongToHistory(song: SongReference): Promise<void> {
-  const { songHistoryPath, userRuntimeDir } = getSongHistoryPaths();
-  const history = await readSongHistory();
-  const entry: PlayedSongHistoryEntry = {
-    artist: song.artist,
-    title: song.title,
-    youtubeId: song.youtubeId ?? null,
-    playedAt: new Date().toISOString(),
-  };
-  const updatedSongs = [
-    ...history.filter(
-      (historySong) => !songsHaveSameIdentity(historySong, song),
-    ),
-    entry,
-  ].slice(-MAX_SONG_HISTORY_ENTRIES);
-  const fileContent: SongHistoryFile = {
-    updatedAt: entry.playedAt,
-    songs: updatedSongs,
-  };
+  await runInUserQueue(async () => {
+    const history = await readSongHistory();
+    const entry: PlayedSongHistoryEntry = {
+      artist: song.artist,
+      title: song.title,
+      youtubeId: song.youtubeId ?? null,
+      playedAt: new Date().toISOString(),
+    };
+    const updatedSongs = [
+      ...history.filter(
+        (historySong) => !songsHaveSameIdentity(historySong, song),
+      ),
+      entry,
+    ].slice(-MAX_SONG_HISTORY_ENTRIES);
+    const fileContent: SongHistoryFile = {
+      updatedAt: entry.playedAt,
+      songs: updatedSongs,
+    };
 
-  await mkdir(userRuntimeDir, { recursive: true });
-  await writeFile(
-    songHistoryPath,
-    JSON.stringify(fileContent, null, 2),
-    "utf-8",
-  );
+    await writeFileSafely(
+      getSongHistoryPath(),
+      JSON.stringify(fileContent, null, 2),
+    );
+  });
 }
 
 export function getUniqueSongs<T extends SongReference>(songs: T[]): T[] {

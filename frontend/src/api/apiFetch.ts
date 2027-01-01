@@ -1,5 +1,6 @@
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "../config/waiting";
 import { RequestTimeoutError } from "./apiError";
+import { getGameIdentityHeaders } from "./gameIdentity";
 
 export const AUTHENTICATION_EXPIRED_EVENT = "songquiz:authentication-expired";
 
@@ -29,6 +30,7 @@ export async function apiFetch(
     const response = await fetch(input, {
       ...init,
       credentials: "include",
+      headers: { ...init.headers, ...getGameIdentityHeaders() },
       signal: controller.signal,
     });
 

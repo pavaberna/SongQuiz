@@ -25,6 +25,7 @@ export type GameSessionStatus = "ready" | "in_progress" | "paused" | "finished";
 
 export type GameSession = {
   id: string;
+  clientId?: string;
   language: GameLanguage;
   createdAt: string;
   status: GameSessionStatus;

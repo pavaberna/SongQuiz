@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 
 import { AUTH_COOKIE_NAME, getAuthCookieOptions } from "../config/authConfig";
 import {
-  getRequestGameVersion,
+  getRequestGameDetails,
   runWithAuthenticatedUser,
 } from "../lib/requestContext";
 import {
@@ -11,6 +11,18 @@ import {
   verifyAuthSessionToken,
 } from "../services/authService";
 import type { AuthUser } from "../types/auth";
+
+const MAX_ID_LENGTH = 100;
+
+function readId(req: Request, headerName: string): string | null {
+  const value = req.headers[headerName];
+
+  return typeof value === "string" &&
+    value !== "" &&
+    value.length <= MAX_ID_LENGTH
+    ? value
+    : null;
+}
 
 export function requireAuth(
   req: Request,
@@ -43,10 +55,17 @@ export function requireAuth(
   }
 
   res.locals.authUser = user;
-  runWithAuthenticatedUser(user, () => {
-    res.locals.gameVersion = getRequestGameVersion();
-    next();
-  });
+  runWithAuthenticatedUser(
+    user,
+    () => {
+      res.locals.gameDetails = getRequestGameDetails();
+      next();
+    },
+    {
+      clientId: readId(req, "x-game-client"),
+      gameId: readId(req, "x-game-id"),
+    },
+  );
 }
 
 export function restoreAuthenticatedUserContext(
@@ -61,5 +80,5 @@ export function restoreAuthenticatedUserContext(
     return;
   }
 
-  runWithAuthenticatedUser(user, next, res.locals.gameVersion as number);
+  runWithAuthenticatedUser(user, next, res.locals.gameDetails);
 }

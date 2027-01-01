@@ -15,6 +15,7 @@ import {
 } from "../../config/audioRecording";
 import type { GameLanguage } from "../../types/language";
 import type { ReplayDecisionResponse } from "../../types/replay";
+import { getErrorCode } from "../../utils/errorMessages";
 import { saveGameLogEntry } from "../../services/gameLogStore";
 
 const QUESTION_ECHO_GUARD_MS = 300;
@@ -96,7 +97,11 @@ export async function listenForReplayDecision(
           { signal },
         );
       } catch (error) {
-        if (signal?.aborted || isConnectionError(error)) {
+        if (
+          signal?.aborted ||
+          isConnectionError(error) ||
+          getErrorCode(error) === "game_replaced"
+        ) {
           throw error;
         }
 

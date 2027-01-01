@@ -1,6 +1,7 @@
-import { mkdir, readFile, writeFile } from "fs/promises";
+import { readFile } from "fs/promises";
 import { createHash } from "node:crypto";
 import path from "path";
+import { writeFileSafely } from "../../lib/writeFileSafely";
 import type { GameLanguage } from "../../types/language";
 import type { VoiceLineKey } from "./voiceTypes";
 
@@ -41,8 +42,8 @@ export async function saveVoiceLineAudio(
   audioBuffer: Buffer,
 ): Promise<void> {
   const filePath = getVoiceLineAudioPath(language, key);
-  await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFile(filePath, audioBuffer);
+
+  await writeFileSafely(filePath, audioBuffer);
 }
 
 export async function readDynamicVoiceLineAudio(
@@ -62,6 +63,6 @@ export async function saveDynamicVoiceLineAudio(
   audioBuffer: Buffer,
 ): Promise<void> {
   const filePath = getDynamicVoiceLineAudioPath(language, text);
-  await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFile(filePath, audioBuffer);
+
+  await writeFileSafely(filePath, audioBuffer);
 }

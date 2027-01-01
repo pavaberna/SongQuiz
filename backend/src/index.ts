@@ -30,9 +30,12 @@ import {
   handleReplayDecision,
 } from "./services/gameSessionService";
 import { replaceUnplayableSong } from "./services/songReplacementService";
-import { readCurrentGameSession } from "./services/gameSessionStore";
+import {
+  readCurrentGameSession,
+  readGameOfRequest,
+} from "./services/gameSessionStore";
 import multer from "multer";
-import { startNewGameVersion } from "./lib/requestContext";
+import { startGameSetup } from "./lib/requestContext";
 import { readRequestId, runOnce } from "./lib/runOnce";
 import { transcribeAnswer } from "./services/answerTranscriptionService";
 import { transcribeAudio } from "./services/speechToTextService";
@@ -396,7 +399,7 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       }
 
       const savedSongList = await runOnce(requestId, () => {
-        startNewGameVersion();
+        startGameSetup();
 
         return generateArtistSongList({
           mode,
@@ -433,7 +436,7 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       songsPerPlayer,
     };
     const savedSongList = await runOnce(requestId, async () => {
-      startNewGameVersion();
+      startGameSetup();
 
       const previousSongList = await readCurrentSongListIfExists();
       const previousSongs = previousSongList?.songs ?? [];
@@ -824,7 +827,7 @@ app.post(
         return;
       }
 
-      const session = await readCurrentGameSession();
+      const session = await readGameOfRequest();
 
       const transcriptionStartedAt = performance.now();
       const audio = {
