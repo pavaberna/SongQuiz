@@ -8,9 +8,28 @@ import { COMMAND_TIMEOUT_MS } from "../config/waiting";
 import { API_BASE_URL } from "./apiConfig";
 import { apiFetch } from "./apiFetch";
 
-export async function sendGameCommand(
+let activeEndCommand: Promise<unknown> = Promise.resolve();
+
+export async function waitForGameEnd(): Promise<void> {
+  await activeEndCommand;
+}
+
+export function sendGameCommand(
   command: GameCommand,
   options: { keepalive?: boolean; reason?: GameEndReason } = {},
+): Promise<GameCommandResponse> {
+  const response = postGameCommand(command, options);
+
+  if (command === "end") {
+    activeEndCommand = response.catch(() => undefined);
+  }
+
+  return response;
+}
+
+async function postGameCommand(
+  command: GameCommand,
+  options: { keepalive?: boolean; reason?: GameEndReason },
 ): Promise<GameCommandResponse> {
   const url = new URL("/api/dev/game-command", API_BASE_URL);
 

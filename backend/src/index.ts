@@ -32,6 +32,7 @@ import {
 import { replaceUnplayableSong } from "./services/songReplacementService";
 import { readCurrentGameSession } from "./services/gameSessionStore";
 import multer from "multer";
+import { startNewGameVersion } from "./lib/requestContext";
 import { readRequestId, runOnce } from "./lib/runOnce";
 import { transcribeAnswer } from "./services/answerTranscriptionService";
 import { transcribeAudio } from "./services/speechToTextService";
@@ -390,8 +391,10 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
         return;
       }
 
-      const savedSongList = await runOnce(requestId, () =>
-        generateArtistSongList({
+      const savedSongList = await runOnce(requestId, () => {
+        startNewGameVersion();
+
+        return generateArtistSongList({
           mode,
           artist,
           players,
@@ -400,8 +403,8 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
           language,
           hungarianSongMode,
           songsPerPlayer,
-        }),
-      );
+        });
+      });
 
       res.json({
         count: savedSongList.songs.length,
@@ -426,6 +429,8 @@ app.post("/api/dev/gemini-songs", async (req, res) => {
       songsPerPlayer,
     };
     const savedSongList = await runOnce(requestId, async () => {
+      startNewGameVersion();
+
       const previousSongList = await readCurrentSongListIfExists();
       const previousSongs = previousSongList?.songs ?? [];
       const songHistory = await readSongHistory();

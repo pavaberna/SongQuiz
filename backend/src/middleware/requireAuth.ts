@@ -1,7 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
 
 import { AUTH_COOKIE_NAME } from "../config/authConfig";
-import { runWithAuthenticatedUser } from "../lib/requestContext";
+import {
+  getRequestGameVersion,
+  runWithAuthenticatedUser,
+} from "../lib/requestContext";
 import { verifyAuthSessionToken } from "../services/authService";
 import type { AuthUser } from "../types/auth";
 
@@ -28,7 +31,10 @@ export function requireAuth(
   }
 
   res.locals.authUser = user;
-  runWithAuthenticatedUser(user, next);
+  runWithAuthenticatedUser(user, () => {
+    res.locals.gameVersion = getRequestGameVersion();
+    next();
+  });
 }
 
 export function restoreAuthenticatedUserContext(
@@ -43,5 +49,5 @@ export function restoreAuthenticatedUserContext(
     return;
   }
 
-  runWithAuthenticatedUser(user, next);
+  runWithAuthenticatedUser(user, next, res.locals.gameVersion as number);
 }

@@ -12,6 +12,7 @@ export type AppErrorCode =
   | "artist_too_few_songs"
   | "audio_unreadable"
   | "speech_to_text_error"
+  | "game_replaced"
   | "server_error";
 
 export class AppError extends Error {
@@ -27,6 +28,13 @@ export class AppError extends Error {
     this.name = "AppError";
     this.code = code;
     this.params = params;
+  }
+}
+
+export class GameReplacedError extends AppError {
+  constructor() {
+    super("game_replaced", "This game has been ended or replaced by a new one.");
+    this.name = "GameReplacedError";
   }
 }
 
@@ -114,5 +122,5 @@ export function sendServerError(res: Response, error: unknown): void {
   const code = error instanceof AppError ? error.code : "server_error";
   const params = error instanceof AppError ? error.params : undefined;
 
-  res.status(500).json({ error: message, code, ...(params ? { params } : {}) });
+  res.status(error instanceof GameReplacedError ? 409 : 500).json({ error: message, code, ...(params ? { params } : {}) });
 }

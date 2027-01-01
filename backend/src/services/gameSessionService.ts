@@ -15,6 +15,7 @@ import type {
   GameLeaderboardEntry,
   ReplayDecisionResult,
 } from "../types/game";
+import { startNewGameVersion } from "../lib/requestContext";
 import { readCurrentSongList } from "./songListStore";
 import { hasPlayableYoutubeData } from "../utils/songValidation";
 import type {
@@ -382,13 +383,12 @@ export async function startNextRound(): Promise<GameSession> {
     "round_started",
     `Round ${nextRoundNumber} started for Player ${currentPlayer.id}.`,
   );
+  await saveCurrentGameSession(session);
   await addSongToHistory(currentSong);
 
   if (session.mode === "artist" && session.artist) {
     await addPlayedArtistSong(getArtistKey(session.artist), currentSong);
   }
-
-  await saveCurrentGameSession(session);
 
   await logGameEvent({
     kind: "round_start",
@@ -461,6 +461,7 @@ export async function finishGame(): Promise<GameSession> {
 export async function endGame(
   reason: GameEndCommandReason = "unknown",
 ): Promise<EndGameResult> {
+  startNewGameVersion();
   await logUnfinishedGameEnd(reason);
   await deleteCurrentGameSession();
 

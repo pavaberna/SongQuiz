@@ -1,6 +1,10 @@
 import { mkdir, readFile, rm, writeFile } from "fs/promises";
 import path from "path";
-import { getCurrentUserStorageKey } from "../lib/requestContext";
+import {
+  assertCurrentGameVersion,
+  getCurrentUserStorageKey,
+} from "../lib/requestContext";
+import { runInUserQueue } from "../lib/userFileQueue";
 import type { GameSession } from "../types/game";
 
 function getGameSessionPaths(): {
@@ -28,18 +32,23 @@ export async function saveCurrentGameSession(
 ): Promise<GameSession> {
   const { currentGameSessionPath, userRuntimeDir } = getGameSessionPaths();
 
-  await mkdir(userRuntimeDir, { recursive: true });
-  await writeFile(
-    currentGameSessionPath,
-    JSON.stringify(session, null, 2),
-    "utf-8",
-  );
+  const fileContent = JSON.stringify(session, null, 2);
+
+  await runInUserQueue(async () => {
+    await mkdir(userRuntimeDir, { recursive: true });
+    assertCurrentGameVersion();
+    await writeFile(currentGameSessionPath, fileContent, "utf-8");
+  });
+
   return session;
 }
 
 export async function readCurrentGameSession(): Promise<GameSession> {
   const { currentGameSessionPath } = getGameSessionPaths();
   const fileContent = await readFile(currentGameSessionPath, "utf-8");
+
+  assertCurrentGameVersion();
+
   const session = JSON.parse(fileContent) as GameSession;
 
   if (!session.language) {
@@ -51,5 +60,6 @@ export async function readCurrentGameSession(): Promise<GameSession> {
 
 export async function deleteCurrentGameSession(): Promise<void> {
   const { currentGameSessionPath } = getGameSessionPaths();
-  await rm(currentGameSessionPath, { force: true });
+
+  await runInUserQueue(() => rm(currentGameSessionPath, { force: true }));
 }

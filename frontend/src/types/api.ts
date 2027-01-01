@@ -10,6 +10,7 @@ export type ApiErrorCode =
   | "artist_too_few_songs"
   | "audio_unreadable"
   | "speech_to_text_error"
+  | "game_replaced"
   | "too_many_requests"
   | "server_error"
   | "server_unavailable"

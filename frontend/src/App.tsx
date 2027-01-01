@@ -30,7 +30,7 @@ import type { StaticVoiceLineKey } from "./types/voice";
 import type { ReplaySetup } from "./types/replay";
 import { parseMusicPeriod } from "./features/game-setup/parseMusicPeriod";
 import type { GameCommand } from "./types/gameCommand";
-import { sendGameCommand } from "./api/gameCommandApi";
+import { sendGameCommand, waitForGameEnd } from "./api/gameCommandApi";
 import { AppLayout } from "./components/layout/AppLayout";
 import { DEFAULT_GAME_SETTINGS } from "./config/gameSettings";
 import type { GameSettings } from "./types/settings";
@@ -151,6 +151,8 @@ const errorReasonMessages: Record<
     audio_unreadable: () => "A felvétel megsérült. Próbáld újra.",
     speech_to_text_error: () =>
       "A beszédfelismerő most nem elérhető. Próbáld újra kicsit később.",
+    game_replaced: () =>
+      "Ezzel a fiókkal közben új játék indult, vagy a játékot leállították.",
     too_many_requests: () =>
       "Túl sok kérés érkezett rövid idő alatt. Próbáld újra 10 perc múlva.",
     server_error: () => "Váratlan hiba történt a szerveren.",
@@ -180,6 +182,8 @@ const errorReasonMessages: Record<
     audio_unreadable: () => "The recording is damaged. Try again.",
     speech_to_text_error: () =>
       "Speech recognition is not available right now. Try again a bit later.",
+    game_replaced: () =>
+      "This game was ended or a new one was started with this account.",
     too_many_requests: () =>
       "Too many requests in a short time. Try again in 10 minutes.",
     server_error: () => "An unexpected server error happened.",
@@ -502,6 +506,8 @@ function App() {
     setUnheardQuestion(null);
     setSetupStatus("generating");
 
+    await waitForGameEnd();
+
     const songRequestId = createRequestId();
     const gamePromise = runSetupStep("song_generation", () =>
       withConnectionRetry(() => generateSongs(request, songRequestId, signal), {
@@ -666,17 +672,24 @@ function App() {
 
       await handleSetupFailure(error, language);
     } finally {
-      if (setupAbortControllerRef.current === setupController) {
-        setupAbortControllerRef.current = null;
-      }
-
-      setIsSetupActive(false);
-      setIsSetupPaused(false);
-      setSetupStatus("idle");
-      setUnheardQuestion(null);
-      resumeVoicePlayback();
-      resumeSoundEffects();
+      cleanUpSetup(setupController);
     }
+  }
+
+  function cleanUpSetup(controller: AbortController): void {
+    const activeController = setupAbortControllerRef.current;
+
+    if (activeController !== null && activeController !== controller) {
+      return;
+    }
+
+    setupAbortControllerRef.current = null;
+    setIsSetupActive(false);
+    setIsSetupPaused(false);
+    setSetupStatus("idle");
+    setUnheardQuestion(null);
+    resumeVoicePlayback();
+    resumeSoundEffects();
   }
 
   async function handleReplay(setup: ReplaySetup) {
@@ -717,16 +730,7 @@ function App() {
 
       await handleSetupFailure(error, setup.language);
     } finally {
-      if (setupAbortControllerRef.current === setupController) {
-        setupAbortControllerRef.current = null;
-      }
-
-      setIsSetupActive(false);
-      setIsSetupPaused(false);
-      setSetupStatus("idle");
-      setUnheardQuestion(null);
-      resumeVoicePlayback();
-      resumeSoundEffects();
+      cleanUpSetup(setupController);
     }
   }
 

@@ -3,6 +3,8 @@ import type { NextFunction, Request, Response } from "express";
 import { APP_VERSION } from "../utils/appVersion";
 import { appendGameLogEntry } from "../services/gameLogStore";
 
+const GAME_REPLACED_STATUS = 409;
+
 function getErrorMessage(body: unknown, statusCode: number): string {
   if (
     typeof body === "object" &&
@@ -36,7 +38,10 @@ export function logApiErrors(
   const originalJson = res.json.bind(res);
 
   res.json = ((body: unknown) => {
-    if (res.statusCode >= 400) {
+    if (
+      res.statusCode >= 400 &&
+      res.statusCode !== GAME_REPLACED_STATUS
+    ) {
       void appendGameLogEntry({
         appVersion: APP_VERSION,
         createdAt: new Date().toISOString(),
