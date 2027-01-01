@@ -3,6 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AUTH_COOKIE_NAME } from "../src/config/authConfig";
 import { requireAuth } from "../src/middleware/requireAuth";
 import { createAuthSessionToken } from "../src/services/authService";
+import { loadLoginPermissions } from "../src/services/loginPermissionService";
+
+vi.mock("../src/services/loginPermissionStore", () => ({
+  findLoginPermissions: async () => [],
+  storeLoginPermission: async () => undefined,
+}));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const user = {
@@ -43,7 +49,8 @@ function visit(token: string): { newToken: string | null; status: number } {
   return result;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await loadLoginPermissions();
   vi.useFakeTimers();
   vi.stubEnv("AUTH_SESSION_SECRET", "test-secret");
   vi.stubEnv("ALLOWED_GOOGLE_EMAILS", user.email);

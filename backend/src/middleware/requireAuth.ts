@@ -10,6 +10,7 @@ import {
   shouldRenewAuthSession,
   verifyAuthSessionToken,
 } from "../services/authService";
+import { LoginPermissionsNotLoadedError } from "../services/loginPermissionService";
 import type { AuthUser } from "../types/auth";
 
 const MAX_ID_LENGTH = 100;
@@ -40,7 +41,12 @@ export function requireAuth(
 
   try {
     user = verifyAuthSessionToken(sessionToken);
-  } catch {
+  } catch (error) {
+    if (error instanceof LoginPermissionsNotLoadedError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+
     res.clearCookie(AUTH_COOKIE_NAME, { path: "/" });
     res.status(401).json({ error: "The authentication session is invalid." });
     return;

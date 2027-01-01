@@ -3,6 +3,7 @@ import { GoogleOAuthProvider } from "@react-oauth/google";
 
 import App from "./App.tsx";
 import { ErrorScreen } from "./components/ErrorScreen.tsx";
+import { AdminPage } from "./features/admin/AdminPage.tsx";
 import { AuthGate } from "./features/auth/AuthGate.tsx";
 import { AuthProvider } from "./features/auth/AuthProvider.tsx";
 import {
@@ -18,6 +19,8 @@ const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 if (!googleClientId) {
   throw new Error("VITE_GOOGLE_CLIENT_ID is not configured.");
 }
+
+const isAdminPage = /^\/admin\/?$/.test(window.location.pathname);
 
 createRoot(document.getElementById("root")!, {
   onCaughtError(error, errorInfo) {
@@ -42,7 +45,7 @@ createRoot(document.getElementById("root")!, {
     <GoogleOAuthProvider clientId={googleClientId}>
       <AuthProvider>
         <AuthGate>
-          <App />
+          {isAdminPage ? <AdminPage /> : <App />}
         </AuthGate>
       </AuthProvider>
     </GoogleOAuthProvider>

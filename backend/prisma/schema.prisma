@@ -26,6 +26,12 @@ model BlockedVideo {
   createdAt DateTime @default(now())
 }
 
+model LoginPermission {
+  email     String   @id
+  isAllowed Boolean
+  updatedAt DateTime @updatedAt
+}
+
 model ArtistCatalogSong {
   id             Int      @id @default(autoincrement())
   artistKey      String

@@ -99,7 +99,16 @@ import { gameEndCommandReasons } from "./types/gameLog";
 import { isGameLogEntry } from "./services/gameLogService";
 import { requireAdmin } from "./middleware/requireAdmin";
 import { saveUserProfile } from "./services/userProfileStore";
+import { getRecentErrors } from "./services/adminErrorService";
 import { getGameLogUserSummaries } from "./services/adminGameLogService";
+import { isAdminGoogleEmail } from "./config/authConfig";
+import {
+  listLoginAccounts,
+  loadLoginPermissionsWithRetry,
+  LoginPermissionsNotLoadedError,
+  parseLoginEmail,
+  setLoginAllowed,
+} from "./services/loginPermissionService";
 import {
   isRandomizedSoundEffectKey,
   soundEffectFiles,
@@ -171,6 +180,11 @@ app.post("/api/auth/google", async (req, res) => {
       return;
     }
 
+    if (error instanceof LoginPermissionsNotLoadedError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+
     console.warn("Google authentication failed:", error);
     res
       .status(401)
@@ -206,6 +220,44 @@ app.get("/api/dev/admin/test-logs", requireAdmin, async (_req, res) => {
     const users = await getGameLogUserSummaries();
 
     res.json({ users });
+  } catch (error) {
+    sendServerError(res, error);
+  }
+});
+
+app.get("/api/dev/admin/errors", requireAdmin, async (_req, res) => {
+  try {
+    res.json({ errors: await getRecentErrors() });
+  } catch (error) {
+    sendServerError(res, error);
+  }
+});
+
+app.get("/api/dev/admin/login-accounts", requireAdmin, (_req, res) => {
+  try {
+    res.json({ accounts: listLoginAccounts() });
+  } catch (error) {
+    sendServerError(res, error);
+  }
+});
+
+app.put("/api/dev/admin/login-accounts", requireAdmin, async (req, res) => {
+  try {
+    const email = parseLoginEmail(req.body?.email);
+    const isAllowed: unknown = req.body?.isAllowed;
+
+    if (email === null || typeof isAllowed !== "boolean") {
+      res.status(400).json({ error: "The account is invalid." });
+      return;
+    }
+
+    if (!isAllowed && isAdminGoogleEmail(email)) {
+      res.status(400).json({ error: "An admin account cannot be blocked." });
+      return;
+    }
+
+    await setLoginAllowed(email, isAllowed);
+    res.json({ accounts: listLoginAccounts() });
   } catch (error) {
     sendServerError(res, error);
   }
@@ -1112,6 +1164,8 @@ app.post("/api/dev/replay-decision", async (req, res) => {
     sendServerError(res, error);
   }
 });
+
+void loadLoginPermissionsWithRetry();
 
 app.listen(PORT, () => {
   console.log(`SongQuiz backend is successfully running on port: ${PORT}`);

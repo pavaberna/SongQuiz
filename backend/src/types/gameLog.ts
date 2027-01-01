@@ -258,7 +258,22 @@ export type GameLogEvent = GameLogEntry extends infer Entry
 export type GameLogUserSummary = {
   email: string;
   entryCount: number;
-  lastEntryAt: string | null;
+  gamesFinished: number;
+  gamesStarted: number;
+  lastPlayedAt: string | null;
   name: string | null;
   userStorageKey: string;
 };
+
+export type AdminErrorEntry = Pick<
+  ErrorLogEntry,
+  | "appVersion"
+  | "createdAt"
+  | "message"
+  | "path"
+  | "phase"
+  | "round"
+  | "source"
+  | "statusCode"
+  | "userAgent"
+> & { player: string };

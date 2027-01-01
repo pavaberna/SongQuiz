@@ -4,10 +4,10 @@ import jwt from "jsonwebtoken";
 import {
   AUTH_SESSION_DURATION_SECONDS,
   AUTH_SESSION_RENEWAL_AGE_SECONDS,
-  getAllowedGoogleEmails,
   isAdminGoogleEmail,
 } from "../config/authConfig";
 import type { AuthUser } from "../types/auth";
+import { isLoginAllowed } from "./loginPermissionService";
 
 const googleClient = new OAuth2Client();
 const SESSION_ISSUER = "songquiz-api";
@@ -42,7 +42,7 @@ export async function authenticateGoogleCredential(
 
   const email = payload.email.trim().toLowerCase();
 
-  if (!getAllowedGoogleEmails().has(email)) {
+  if (!isLoginAllowed(email)) {
     throw new GoogleAccountNotAllowedError();
   }
 
@@ -90,7 +90,7 @@ export function verifyAuthSessionToken(token: string): AuthUser {
 
   const email = decoded.email.trim().toLowerCase();
 
-  if (!getAllowedGoogleEmails().has(email)) {
+  if (!isLoginAllowed(email)) {
     throw new GoogleAccountNotAllowedError();
   }
 

@@ -64,7 +64,9 @@ export type GameLogEntry =
 export type GameLogUserSummary = {
   email: string;
   entryCount: number;
-  lastEntryAt: string | null;
+  gamesFinished: number;
+  gamesStarted: number;
+  lastPlayedAt: string | null;
   name: string | null;
   userStorageKey: string;
 };
