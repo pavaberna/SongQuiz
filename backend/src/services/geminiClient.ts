@@ -116,9 +116,14 @@ export async function generateTextWithFallback({
       break;
     }
 
-    const timeoutMs = Math.max(
-      Math.min(attemptTimeoutMs, maxTotalMs - (performance.now() - startedAt)),
-      MIN_ATTEMPT_TIMEOUT_MS,
+    const timeoutMs = Math.ceil(
+      Math.max(
+        Math.min(
+          attemptTimeoutMs,
+          maxTotalMs - (performance.now() - startedAt),
+        ),
+        MIN_ATTEMPT_TIMEOUT_MS,
+      ),
     );
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
 
@@ -138,7 +143,7 @@ export async function generateTextWithFallback({
       const error = timeoutSignal.aborted
         ? new AppError(
             "gemini_overloaded",
-            `Gemini did not answer in ${Math.round(timeoutMs)} ms.`,
+            `Gemini did not answer in ${timeoutMs} ms.`,
           )
         : caughtError;
       lastError = error;

@@ -724,7 +724,7 @@ function App() {
   }
 
   return (
-    <AppLayout fitsScreen language={language}>
+    <AppLayout language={language}>
       {currentRound !== null ? (
         <Gameplay
           currentRound={currentRound}

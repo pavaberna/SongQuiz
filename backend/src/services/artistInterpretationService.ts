@@ -29,12 +29,20 @@ export async function interpretArtistRequest(
   }
 
   const interpretation =
-    (await askForArtist(trimmedRequest, false)) ??
+    (await askForArtist(trimmedRequest, false).catch(logFailedAttempt)) ??
     (await askForArtist(trimmedRequest, true));
 
   cache.set(cacheKey, interpretation);
 
   return interpretation;
+}
+
+function logFailedAttempt(error: unknown): null {
+  console.warn(
+    `Artist interpretation failed, trying with web search: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`,
+  );
+
+  return null;
 }
 
 async function askForArtist(
@@ -53,49 +61,42 @@ Answer:
 
 Return only a JSON object.`;
 
-  try {
-    const response = await generateTextWithFallback({
-      contents: prompt,
-      fallbackModel: GEMINI_LIGHT_FALLBACK_MODEL,
-      maxTotalMs: INTERPRETATION_MAX_TOTAL_MS,
-      retryDelayMs: 500,
-      config: {
-        responseMimeType: "application/json",
-        responseJsonSchema: {
-          type: "object",
-          properties: {
-            found: { type: "boolean" },
-            artist: { type: "string" },
-            originCountry: { type: "string" },
-          },
-          required: ["found", "artist", "originCountry"],
+  const response = await generateTextWithFallback({
+    contents: prompt,
+    fallbackModel: GEMINI_LIGHT_FALLBACK_MODEL,
+    maxTotalMs: INTERPRETATION_MAX_TOTAL_MS,
+    retryDelayMs: 500,
+    config: {
+      responseMimeType: "application/json",
+      responseJsonSchema: {
+        type: "object",
+        properties: {
+          found: { type: "boolean" },
+          artist: { type: "string" },
+          originCountry: { type: "string" },
         },
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        ...(useWebSearch ? { tools: [{ googleSearch: {} }] } : {}),
+        required: ["found", "artist", "originCountry"],
       },
-    });
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      ...(useWebSearch ? { tools: [{ googleSearch: {} }] } : {}),
+    },
+  });
 
-    const parsed = JSON.parse(response.text ?? "{}") as Record<string, unknown>;
+  const parsed = JSON.parse(response.text ?? "{}") as Record<string, unknown>;
 
-    if (
-      parsed.found !== true ||
-      typeof parsed.artist !== "string" ||
-      !parsed.artist.trim()
-    ) {
-      return null;
-    }
-
-    return {
-      artist: parsed.artist.trim(),
-      originCountry:
-        typeof parsed.originCountry === "string" && parsed.originCountry.trim()
-          ? parsed.originCountry.trim().toUpperCase()
-          : null,
-    };
-  } catch (error) {
-    console.warn(
-      `Artist interpretation${useWebSearch ? " with web search" : ""} failed: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`,
-    );
+  if (
+    parsed.found !== true ||
+    typeof parsed.artist !== "string" ||
+    !parsed.artist.trim()
+  ) {
     return null;
   }
+
+  return {
+    artist: parsed.artist.trim(),
+    originCountry:
+      typeof parsed.originCountry === "string" && parsed.originCountry.trim()
+        ? parsed.originCountry.trim().toUpperCase()
+        : null,
+  };
 }

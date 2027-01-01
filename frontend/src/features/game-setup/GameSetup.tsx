@@ -141,13 +141,9 @@ export function GameSetup({
         settings={settings}
       />
 
-      <section className="song-screen-content song-fade-in relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-9 py-10 text-center">
+      <section className="song-fade-in relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-9 py-10 text-center">
         {isInitialScreen && (
-          <div className="space-y-4">
-            <h1 className="text-5xl font-black tracking-tight text-white drop-shadow-[0_0_30px_rgba(217,70,239,0.35)] sm:text-7xl">
-              {text.title}
-            </h1>
-          </div>
+          <h1 className="sr-only">{text.title}</h1>
         )}
 
         {isInitialScreen && <InAppBrowserNotice language={language} />}
