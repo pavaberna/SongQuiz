@@ -14,6 +14,7 @@ import {
   playVoiceLine,
   resumeVoicePlayback,
   stopVoicePlayback,
+  unlockVoicePlayback,
 } from "./api/voiceApi";
 import { getCurrentGameSession, startRound } from "./api/gameApi";
 import type { GameRound } from "./types/game";
@@ -36,9 +37,14 @@ import type { GameSettings } from "./types/settings";
 import type { ApiErrorCode } from "./types/api";
 import { ApiError } from "./api/apiError";
 import {
-  requestMicrophonePermission,
+  ensureMicrophoneAccess,
   unlockAudioRecording,
 } from "./audio/recordAudio";
+import {
+  getMicrophoneProblem,
+  getMicrophoneProblemMessage,
+  type MicrophoneProblem,
+} from "./audio/microphoneProblem";
 import { isCancelledError, playVoiceSafely } from "./audio/playVoiceSafely";
 import {
   createQuestionLimit,
@@ -61,12 +67,14 @@ import {
 class GameSetupError extends Error {
   stage: GameSetupErrorStage;
   code: ApiErrorCode | null;
+  microphoneProblem: MicrophoneProblem | null;
   params?: Record<string, string | number>;
 
   constructor(stage: GameSetupErrorStage, cause: unknown) {
     super(cause instanceof Error ? cause.message : "Unknown error.");
     this.name = "GameSetupError";
     this.stage = stage;
+    this.microphoneProblem = getMicrophoneProblem(cause);
     this.code =
       cause instanceof ApiError
         ? cause.code
@@ -192,6 +200,15 @@ function getSetupErrorMessage(error: unknown, language: GameLanguage): string {
     return language === "hu"
       ? "Nem kaptam érthető választ, ezért abbahagytam a kérdezést. Ellenőrizd a mikrofont, majd indítsd el újra a játékot."
       : "I did not get a clear answer, so I stopped asking. Check the microphone, then start the game again.";
+  }
+
+  const microphoneProblem =
+    error instanceof GameSetupError
+      ? error.microphoneProblem
+      : getMicrophoneProblem(error);
+
+  if (microphoneProblem !== null) {
+    return getMicrophoneProblemMessage(microphoneProblem, language);
   }
 
   if (!(error instanceof GameSetupError)) {
@@ -567,8 +584,19 @@ function App() {
     setCurrentRound(startedRound);
   }
 
+  async function checkMicrophone(signal: AbortSignal): Promise<void> {
+    setSetupStatus("checking_microphone");
+    await ensureMicrophoneAccess();
+
+    if (signal.aborted) {
+      throw new DOMException("The setup was cancelled.", "AbortError");
+    }
+  }
+
   async function handleStart() {
     await runNewGameSetup(async (signal) => {
+      await checkMicrophone(signal);
+
       const playerAnswer = await runSetupStep("player_count", () =>
         askUntilValid({
           language,
@@ -590,8 +618,8 @@ function App() {
   }
 
   async function handleManualStart(values: ManualSetupValues) {
-    void requestMicrophonePermission();
     await runNewGameSetup(async (signal) => {
+      await checkMicrophone(signal);
       setPlayers(values.players);
       await setupGame(values.players, false, signal, {
         artist: values.artist,
@@ -607,6 +635,7 @@ function App() {
     isStartingNewGameRef.current = true;
     unlockAudioRecording();
     unlockSoundEffectPlayback();
+    unlockVoicePlayback();
     void preloadSoundEffects();
 
     const setupController = new AbortController();

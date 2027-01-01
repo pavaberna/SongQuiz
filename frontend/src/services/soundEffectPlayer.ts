@@ -2,6 +2,7 @@ import {
   fetchSoundEffectFile,
   fetchSoundEffectLibrary,
 } from "../api/soundEffectApi";
+import { unlockAudioElement } from "../audio/unlockAudioElement";
 import { watchAudioProgress } from "../audio/watchAudioProgress";
 import {
   SOUND_EFFECT_LOAD_TIMEOUT_MS,
@@ -27,8 +28,6 @@ type SoundSource = {
 
 const activeSounds = new Set<ActiveSound>();
 const previousSoundUrlByKey = new Map<SoundEffectKey, string>();
-const SILENT_AUDIO_SOURCE =
-  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 
 let foregroundAudio: HTMLAudioElement | null = null;
 let introAudio: HTMLAudioElement | null = null;
@@ -57,30 +56,6 @@ function getIntroAudio(): HTMLAudioElement {
 
 function getAudioElement(key: SoundEffectKey): HTMLAudioElement {
   return key === "intro" ? getIntroAudio() : getForegroundAudio();
-}
-
-function unlockAudioElement(audio: HTMLAudioElement): void {
-  if (!audio.paused) {
-    return;
-  }
-
-  audio.src = SILENT_AUDIO_SOURCE;
-  audio.load();
-
-  void audio
-    .play()
-    .then(() => {
-      if (audio.getAttribute("src") !== SILENT_AUDIO_SOURCE) {
-        return;
-      }
-
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-    })
-    .catch((error: unknown) => {
-      console.error("Failed to unlock sound effect playback.", error);
-    });
 }
 
 export function unlockSoundEffectPlayback(): void {

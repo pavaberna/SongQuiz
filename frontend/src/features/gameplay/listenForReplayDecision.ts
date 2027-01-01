@@ -59,13 +59,13 @@ export async function listenForReplayDecision(
         stream: await microphonePromise,
       });
 
-      const { audio, speechDetected } = recording;
+      const { audio, diagnostics, speechDetected } = recording;
 
-      if (!speechDetected || audio === null) {
+      if ((!speechDetected && !diagnostics.unclearSound) || audio === null) {
         logFailedReplayDecision("");
         questionLimit.countSilent();
 
-        if (recording.diagnostics.inputSilent) {
+        if (diagnostics.inputSilent) {
           closeMicrophone();
           microphonePromise = openMicrophone();
           microphonePromise.catch(() => undefined);

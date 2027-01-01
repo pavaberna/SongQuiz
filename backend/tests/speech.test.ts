@@ -81,6 +81,12 @@ describe("parseRecordingInfo", () => {
     ).toEqual({ ...recording, attempt: 2, inputSilent: true });
   });
 
+  it("keeps the noise facts", () => {
+    const noisy = { ...recording, noiseLevel: 0.012, unclearSound: true };
+
+    expect(parseRecordingInfo(noisy)).toEqual(noisy);
+  });
+
   it("drops invalid input", () => {
     expect(parseRecordingInfo("not json")).toBeUndefined();
     expect(parseRecordingInfo({ maxLevel: "loud" })).toBeUndefined();

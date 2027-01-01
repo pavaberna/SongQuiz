@@ -19,6 +19,8 @@ export type RecordingDiagnostics = {
   microphoneLabel: string;
   earlySound: boolean;
   inputSilent: boolean;
+  noiseLevel: number;
+  unclearSound: boolean;
 };
 
 export type AudioRecordingResult = {

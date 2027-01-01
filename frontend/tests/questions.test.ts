@@ -34,6 +34,15 @@ function recording(speechDetected: boolean): AudioRecordingResult {
   } as AudioRecordingResult;
 }
 
+function unclearRecording(): AudioRecordingResult {
+  const result = recording(false);
+
+  return {
+    ...result,
+    diagnostics: { ...result.diagnostics, unclearSound: true },
+  };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   voice.mockResolvedValue(undefined);
@@ -55,6 +64,17 @@ function askPlayers(onQuestionUnheard = vi.fn()) {
 }
 
 describe("askUntilValid", () => {
+  it("transcribes an unclear sound instead of treating it as silence", async () => {
+    record.mockResolvedValue(unclearRecording());
+    transcribe.mockResolvedValueOnce("").mockResolvedValueOnce("ketten");
+
+    expect((await askPlayers()).value).toBe(2);
+    expect(voice.mock.calls.map((call) => call[1])).toEqual([
+      "welcome_player_count",
+      "welcome_player_count",
+    ]);
+  });
+
   it("shows the question and goes on when the voice fails", async () => {
     voice.mockRejectedValue(new Error("no sound"));
     transcribe.mockResolvedValueOnce("izé").mockResolvedValueOnce("ketten");

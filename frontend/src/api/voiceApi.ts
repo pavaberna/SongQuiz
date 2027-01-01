@@ -3,6 +3,7 @@ import type { StaticVoiceLineKey, VoiceInstruction } from "../types/voice";
 import { API_BASE_URL } from "./apiConfig";
 import type { ApiErrorResponse } from "../types/api";
 import { apiFetch } from "./apiFetch";
+import { unlockAudioElement } from "../audio/unlockAudioElement";
 import { watchAudioProgress } from "../audio/watchAudioProgress";
 import { VOICE_REQUEST_TIMEOUT_MS, VOICE_STALL_MS } from "../config/waiting";
 
@@ -29,6 +30,10 @@ function setVoiceSource(source: string, usesCredentials: boolean): HTMLAudioElem
   audio.load();
 
   return audio;
+}
+
+export function unlockVoicePlayback(): void {
+  unlockAudioElement(getVoiceAudio());
 }
 
 export function pauseVoicePlayback(): void {

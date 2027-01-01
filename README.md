@@ -8,6 +8,7 @@ Hanggal vezérelt zenei kvíz magyarul és angolul. Az app lejátszik egy 20 má
 - **Két játékmód:**
   - **Klasszikus:** évtized és műfaj alapján válogatott dalok, az előadót és a címet kell kitalálni.
   - **Előadó mód:** egyetlen előadó dalai szólnak, csak a címet kell megmondani.
+- **Mikrofonpróba:** indulás előtt kiderül, hogy a mikrofon hallja-e a játékost.
 - **1-10 játékos**, fejenként 3-10 dallal.
 - **Magyar, külföldi vagy vegyes** dalválogatás.
 - **Kevés ismétlés:** a legutóbb játszott dalokat az app kerüli.

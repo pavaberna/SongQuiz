@@ -48,5 +48,11 @@ export function parseRecordingInfo(raw: unknown): AnswerRecordingInfo | undefine
     ...(typeof input.inputSilent === "boolean"
       ? { inputSilent: input.inputSilent }
       : {}),
+    ...(typeof input.noiseLevel === "number"
+      ? { noiseLevel: input.noiseLevel }
+      : {}),
+    ...(typeof input.unclearSound === "boolean"
+      ? { unclearSound: input.unclearSound }
+      : {}),
   };
 }

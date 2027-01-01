@@ -14,6 +14,7 @@ import { StartGameButton } from "../../components/ui/StartGameButton";
 import type { GameSetupProps, GameSetupStatus } from "../../types/gameSetup";
 import { GameControls } from "../gameplay/GameControls";
 import { ManualSetupForm } from "./ManualSetupForm";
+import { MicrophoneTest } from "./MicrophoneTest";
 import { getSetupQuestionText } from "./setupQuestionText";
 
 const textByLanguage = {
@@ -33,6 +34,7 @@ const textByLanguage = {
     speakingStatus: "A játék beszél...",
     transcribingStatus: "Válasz feldolgozása...",
     preparingStatus: "Játék előkészítése...",
+    microphoneStatus: "Mikrofon ellenőrzése...",
     reconnectingStatus: "Megszakadt a kapcsolat, újrapróbálom...",
     setupTitle: "Felismert beállítások",
     pause: "Szünet",
@@ -55,6 +57,7 @@ const textByLanguage = {
     speakingStatus: "The game is speaking...",
     transcribingStatus: "Processing your answer...",
     preparingStatus: "Preparing game...",
+    microphoneStatus: "Checking the microphone...",
     reconnectingStatus: "The connection was lost, trying again...",
     setupTitle: "Collected settings",
     pause: "Pause",
@@ -87,6 +90,7 @@ export function GameSetup({
   const text = textByLanguage[language];
   const isBusy = setupStatus !== "idle";
   const statusTextBySetupStatus: Record<GameSetupStatus, string | null> = {
+    checking_microphone: text.microphoneStatus,
     generating: text.preparingStatus,
     idle: null,
     preparing: text.preparingStatus,
@@ -215,9 +219,12 @@ export function GameSetup({
           />
         ) : null}
 
+        {isInitialScreen && !isBusy && <MicrophoneTest language={language} />}
+
         {currentStatusText !== null && !isSpeaking && !isListening && (
           <div className="flex items-center gap-3 rounded-full border border-neutral-800 bg-neutral-950/75 px-4 py-2 text-sm font-semibold text-neutral-200 shadow-[0_0_18px_rgba(6,182,212,0.12)]">
-            {(setupStatus === "transcribing" ||
+            {(setupStatus === "checking_microphone" ||
+              setupStatus === "transcribing" ||
               setupStatus === "generating" ||
               setupStatus === "preparing") && (
               <LoaderCircle className="h-4 w-4 animate-spin text-cyan-300" />

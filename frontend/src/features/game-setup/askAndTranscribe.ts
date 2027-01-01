@@ -40,9 +40,9 @@ export async function askAndTranscribe({
     silenceAfterSpeechMs: SETUP_SILENCE_AFTER_SPEECH_MS,
   });
 
-  const { audio, speechDetected } = recording;
+  const { audio, diagnostics, speechDetected } = recording;
 
-  if (!speechDetected || audio === null) {
+  if ((!speechDetected && !diagnostics.unclearSound) || audio === null) {
     return null;
   }
 
@@ -58,5 +58,5 @@ export async function askAndTranscribe({
     { signal },
   );
 
-  return transcript;
+  return !speechDetected && transcript.trim() === "" ? null : transcript;
 }

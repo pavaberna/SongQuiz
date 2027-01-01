@@ -28,6 +28,10 @@ import {
   toLoggedRound,
 } from "../../services/logGameInterruption";
 import type { GamePauseReason } from "../../types/gameLog";
+import {
+  getMicrophoneProblem,
+  getMicrophoneProblemMessage,
+} from "../../audio/microphoneProblem";
 import { MicrophoneTimeoutError } from "../../audio/microphoneTimeoutError";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import {
@@ -374,8 +378,12 @@ export function Gameplay({
     userMessage?: string,
     source = "gameplay",
   ): void {
+    const microphoneProblem = getMicrophoneProblem(error);
     const message =
       userMessage ??
+      (microphoneProblem === null
+        ? null
+        : getMicrophoneProblemMessage(microphoneProblem, language)) ??
       (error instanceof Error ? error.message : "Unknown gameplay error.");
 
     const latestState = latestStateRef.current;

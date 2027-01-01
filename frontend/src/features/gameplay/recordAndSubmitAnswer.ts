@@ -91,7 +91,7 @@ async function containsUndetectedSpeech(
     if (bytesPerSecond < MIN_AUDIBLE_BYTES_PER_SECOND) {
       return false;
     }
-  } else if (!diagnostics.earlySound) {
+  } else if (!diagnostics.earlySound && !diagnostics.unclearSound) {
     return false;
   }
 

@@ -183,6 +183,8 @@ export type AnswerRecordingInfo = {
   attempt?: number;
   earlySound?: boolean;
   inputSilent?: boolean;
+  noiseLevel?: number;
+  unclearSound?: boolean;
 };
 
 export type AnswerLogEntry = {

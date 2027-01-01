@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitAudioAnswer } from "../src/api/answerApi";
 import { ApiError } from "../src/api/apiError";
+import { transcribeAudio } from "../src/api/speechApi";
 import { recordAudio } from "../src/audio/recordAudio";
 import {
   recordAndSubmitAnswer,
@@ -13,6 +14,7 @@ import type {
 } from "../src/types/answer";
 
 vi.mock("../src/api/answerApi");
+vi.mock("../src/api/speechApi");
 vi.mock("../src/audio/recordAudio");
 vi.mock("../src/config/answerSubmission", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -56,6 +58,26 @@ beforeEach(() => {
 });
 
 describe("recordAndSubmitAnswer", () => {
+  it.each([
+    ["Queen", true],
+    ["", false],
+  ])(
+    "checks an unclear sound with the transcriber (%j)",
+    async (transcript, hasAudio) => {
+      record.mockResolvedValue({
+        audio: new Blob(["voice"]),
+        diagnostics: { inputSilent: false, unclearSound: true },
+        speechDetected: false,
+      } as Awaited<ReturnType<typeof recordAudio>>);
+      vi.mocked(transcribeAudio).mockResolvedValue(transcript);
+      submit.mockResolvedValue(response);
+      const { result, saved } = start();
+
+      await result;
+      expect(saved.answer?.audio !== null).toBe(hasAudio);
+    },
+  );
+
   it("sends the same recording again after an outage", async () => {
     submit.mockRejectedValueOnce(outage).mockResolvedValueOnce(response);
 

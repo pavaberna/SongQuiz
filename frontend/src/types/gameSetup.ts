@@ -5,6 +5,7 @@ import type { StaticVoiceLineKey, VoiceInstruction } from "./voice";
 
 export type GameSetupStatus =
   | "idle"
+  | "checking_microphone"
   | "speaking"
   | "recording"
   | "transcribing"
