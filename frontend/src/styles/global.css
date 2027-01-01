@@ -131,41 +131,6 @@ textarea {
   animation-fill-mode: forwards;
 }
 
-.song-neon-ring {
-  -webkit-mask: conic-gradient(
-    #000 0deg var(--song-ring-arc-end),
-    transparent var(--song-ring-arc-end) 360deg
-  );
-  mask: conic-gradient(
-    #000 0deg var(--song-ring-arc-end),
-    transparent var(--song-ring-arc-end) 360deg
-  );
-}
-
-.song-neon-ring::before {
-  position: absolute;
-  inset: 0;
-  background: conic-gradient(
-    var(--song-ring-color) 0deg var(--song-ring-arc-end),
-    transparent var(--song-ring-arc-end) 360deg
-  );
-  content: "";
-  filter:
-    drop-shadow(0 0 4px var(--song-ring-color))
-    drop-shadow(0 0 10px var(--song-ring-glow))
-    drop-shadow(0 0 16px var(--song-ring-glow));
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 5px),
-    #000 calc(100% - 4px)
-  );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 5px),
-    #000 calc(100% - 4px)
-  );
-}
-
 @keyframes song-voice-wave {
   from {
     transform: scaleY(0.35);

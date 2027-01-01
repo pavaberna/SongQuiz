@@ -2,18 +2,65 @@
 @import "./styles/theme.css";
 @import "./styles/global.css";
 
-.song-ring-spin {
-  animation-name: song-ring-spin;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
+.song-radio-playing .song-radio {
+  animation: song-radio-pulse 0.9s ease-in-out infinite alternate;
 }
 
-@keyframes song-ring-spin {
+.song-radio-playing .song-radio-icon {
+  animation: song-radio-spin 6s linear infinite;
+}
+
+.song-radio-playing .song-radio-wave {
+  animation: song-radio-wave 1.8s linear infinite;
+}
+
+.song-radio-playing .song-radio-inner {
+  animation-delay: -1.5s;
+}
+
+.song-radio-playing .song-radio-outer {
+  animation-delay: -1.2s;
+}
+
+.song-radio-paused :is(.song-radio, .song-radio-icon, .song-radio-wave) {
+  animation-play-state: paused;
+}
+
+.song-radio-glow {
+  background: radial-gradient(
+    circle,
+    rgba(34, 211, 238, 0.35),
+    rgba(217, 70, 239, 0.18) 45%,
+    transparent 70%
+  );
+}
+
+@keyframes song-radio-pulse {
   from {
-    transform: rotate(0deg);
+    transform: scale(0.75);
   }
 
   to {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes song-radio-spin {
+  to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes song-radio-wave {
+  0% {
+    opacity: 0.3;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.3;
   }
 }

@@ -1,47 +1,20 @@
 import { Play } from "lucide-react";
-import type { CSSProperties } from "react";
 
-type Ring = {
-  arcEnd: string;
-  color: string;
-  direction: "normal" | "reverse";
-  glow: string;
-  size: string;
-  speed: string;
-};
-
-const rings: Ring[] = [
+const radioLayers = [
+  { className: "song-radio-core", paths: ["M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0"] },
   {
-    arcEnd: "320deg",
-    color: "#06b6d4",
-    direction: "normal",
-    glow: "rgba(6, 182, 212, 0.7)",
-    size: "h-[88%] aspect-square",
-    speed: "6s",
+    className: "song-radio-inner",
+    paths: [
+      "M16.247 7.761a6 6 0 0 1 0 8.478",
+      "M7.753 16.239a6 6 0 0 1 0-8.478",
+    ],
   },
   {
-    arcEnd: "312deg",
-    color: "#ec4899",
-    direction: "reverse",
-    glow: "rgba(236, 72, 153, 0.7)",
-    size: "h-[68%] aspect-square",
-    speed: "4.5s",
-  },
-  {
-    arcEnd: "302deg",
-    color: "#f59e0b",
-    direction: "normal",
-    glow: "rgba(245, 158, 11, 0.7)",
-    size: "h-[48%] aspect-square",
-    speed: "3s",
-  },
-  {
-    arcEnd: "288deg",
-    color: "#a855f7",
-    direction: "reverse",
-    glow: "rgba(168, 85, 247, 0.7)",
-    size: "h-[28%] aspect-square",
-    speed: "2s",
+    className: "song-radio-outer",
+    paths: [
+      "M19.075 4.933a10 10 0 0 1 0 14.134",
+      "M4.925 19.067a10 10 0 0 1 0-14.134",
+    ],
   },
 ];
 
@@ -57,33 +30,42 @@ export function PlayingCoverAnimation({
   text,
 }: PlayingCoverAnimationProps) {
   return (
-    <div className="relative flex h-full w-full items-center justify-center bg-black">
-      <div className="absolute inset-8 rounded-full bg-gradient-to-tr from-cyan-500/10 via-fuchsia-500/10 to-amber-500/10 blur-2xl" />
+    <div
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden bg-black ${
+        isPlaying ? "song-radio-playing" : ""
+      } ${isPaused ? "song-radio-paused" : ""}`}
+    >
+      <div className={`song-radio relative ${isPlaying ? "" : "opacity-25"}`}>
+        <div className="song-radio-glow absolute -inset-10 rounded-full" />
+        <svg
+          aria-hidden="true"
+          className="song-radio-icon relative h-32 w-32 text-cyan-300 sm:h-40 sm:w-40"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={1.75}
+          viewBox="0 0 24 24"
+        >
+          {radioLayers.map(({ className, paths }) => (
+            <g className={`song-radio-wave ${className}`} key={className}>
+              {paths.map((path) => (
+                <path d={path} key={path} />
+              ))}
+            </g>
+          ))}
+        </svg>
+      </div>
 
-      {rings.map((ring) => (
-        <div
-          key={ring.color}
-          className={`song-neon-ring absolute rounded-full ${ring.size} ${isPlaying ? "song-ring-spin" : ""}`}
-          style={{
-            "--song-ring-arc-end": ring.arcEnd,
-            "--song-ring-color": ring.color,
-            "--song-ring-glow": ring.glow,
-            animationDirection: ring.direction,
-            animationDuration: ring.speed,
-            animationPlayState: isPaused ? "paused" : "running",
-          } as CSSProperties}
-        />
-      ))}
-
-      <div className="relative z-10 flex flex-col items-center gap-4 text-center text-white">
-        {!isPlaying && (
+      {!isPlaying && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-4 text-center text-white">
           <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15">
             <Play size={34} fill="currentColor" />
           </span>
-        )}
 
-        {text && <p className="text-xl font-semibold">{text}</p>}
-      </div>
+          {text && <p className="text-xl font-semibold">{text}</p>}
+        </div>
+      )}
     </div>
   );
 }
