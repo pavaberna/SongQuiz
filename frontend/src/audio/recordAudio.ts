@@ -1,4 +1,7 @@
 import {
+  EARLY_SPEECH_CHECKS,
+  LATE_START_EXTRA_MS,
+  LATE_START_QUIET_MS,
   MICROPHONE_SOUND_ECHO_GUARD_MS,
   SPEECH_LEVEL_THRESHOLD,
 } from "../config/audioRecording";
@@ -13,6 +16,7 @@ import { MicrophoneUnsupportedError } from "./microphoneProblem";
 import { MicrophoneTimeoutError } from "./microphoneTimeoutError";
 import { getRecordingMimeType } from "./recordingFormat";
 import { createSpeechDetector } from "./speechDetector";
+import { containsVoice } from "./voicing";
 import type {
   AudioRecordingResult,
   RecordAudioOptions,
@@ -204,6 +208,7 @@ export async function recordAudio(
   let firstSpeechAt: number | null = null;
   let maxLevel = 0;
   let earlySound = false;
+  let startedEarly = false;
   let inputSilent = false;
   const speechDetector = createSpeechDetector();
   const getDiagnostics = (audioBytes: number): RecordingDiagnostics => ({
@@ -248,6 +253,10 @@ export async function recordAudio(
     const recordingResult = new Promise<AudioRecordingResult>(
       (resolve, reject) => {
         let lastCheckAt = performance.now();
+        let earlyVoiceChecks = 0;
+        let firstEarlyVoiceAt: number | null = null;
+        let lastEarlyVoiceAt: number | null = null;
+        let lastLoudAt: number | null = null;
         let lastSpeechAt: number | null = null;
         let signalReceived = false;
         let isFinished = false;
@@ -301,40 +310,80 @@ export async function recordAudio(
 
         function monitorAudio(): void {
           const currentTime = performance.now();
+          const millisecondsSinceLastCheck = currentTime - lastCheckAt;
           const currentAudioLevel = getCurrentAudioLevel(
-            currentTime - lastCheckAt,
+            millisecondsSinceLastCheck,
           );
           lastCheckAt = currentTime;
           maxLevel = Math.max(maxLevel, currentAudioLevel);
           signalReceived ||= currentAudioLevel > 0;
 
+          const hearsVoice = (): boolean =>
+            containsVoice(
+              audioSamples,
+              audioContext.sampleRate,
+              Math.round(
+                (millisecondsSinceLastCheck / 1000) * audioContext.sampleRate,
+              ),
+            );
+          const checkEarlySound = (): void => {
+            if (currentAudioLevel < SPEECH_LEVEL_THRESHOLD) {
+              return;
+            }
+
+            earlySound = true;
+
+            if (hearsVoice()) {
+              earlyVoiceChecks++;
+              firstEarlyVoiceAt ??= currentTime;
+              lastEarlyVoiceAt = currentTime;
+            }
+          };
+
           if (listeningStartedAt === null) {
-            earlySound ||= currentAudioLevel >= SPEECH_LEVEL_THRESHOLD;
+            checkEarlySound();
             return;
           }
 
           const elapsedTime = currentTime - listeningStartedAt;
 
           if (elapsedTime < detectionDelayMs) {
-            earlySound ||= currentAudioLevel >= SPEECH_LEVEL_THRESHOLD;
+            checkEarlySound();
           } else if (speechDetector.isSpeech(currentAudioLevel)) {
-            lastSpeechAt = currentTime;
+            lastLoudAt = currentTime;
             firstSpeechAt ??= currentTime;
+
+            if (hearsVoice()) {
+              lastSpeechAt = currentTime;
+            }
           }
 
-          const speechDetected = speechDetector.hasSpeech();
-
-          if (!speechDetected) {
+          if (!speechDetector.hasSpeech()) {
+            lastLoudAt = null;
             lastSpeechAt = null;
             firstSpeechAt = null;
           }
 
+          if (earlyVoiceChecks >= EARLY_SPEECH_CHECKS) {
+            startedEarly = true;
+            firstSpeechAt = firstEarlyVoiceAt;
+            lastSpeechAt ??= lastEarlyVoiceAt;
+          }
+
+          const speechDetected = lastSpeechAt !== null;
+          const mayBeStarting =
+            lastLoudAt !== null &&
+            currentTime - lastLoudAt < LATE_START_QUIET_MS &&
+            elapsedTime < initialSpeechTimeoutMs + LATE_START_EXTRA_MS;
           const initialSpeechTimeExpired =
-            !speechDetected && elapsedTime >= initialSpeechTimeoutMs;
-          const silenceAfterSpeechExpired =
-            speechDetected &&
-            lastSpeechAt !== null &&
-            currentTime - lastSpeechAt >= silenceAfterSpeechMs;
+            !speechDetected &&
+            !mayBeStarting &&
+            elapsedTime >= initialSpeechTimeoutMs;
+          const silenceAfterSpeechExpired = [lastSpeechAt, lastLoudAt].some(
+            (lastHeardAt) =>
+              lastHeardAt !== null &&
+              currentTime - lastHeardAt >= silenceAfterSpeechMs,
+          );
           const maximumDurationExpired = elapsedTime >= maximumDurationMs;
 
           if (
@@ -358,7 +407,7 @@ export async function recordAudio(
             return;
           }
 
-          const speechDetected = speechDetector.hasSpeech();
+          const speechDetected = startedEarly || speechDetector.hasSpeech();
           const track = stream.getAudioTracks()[0];
 
           inputSilent =

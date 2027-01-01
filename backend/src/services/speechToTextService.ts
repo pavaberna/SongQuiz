@@ -65,7 +65,7 @@ export async function transcribeAudio(
   });
 
   const languageOptions =
-    options.context === "song_answer"
+    options.context === "song_answer" && options.language !== "hu"
       ? {}
       : { language: options.language };
 

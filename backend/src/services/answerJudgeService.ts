@@ -17,6 +17,7 @@ import {
   normalizeAnswerWords,
 } from "../utils/answerWords";
 import { getCoreTitle, getMainArtist } from "../utils/trackIdentity";
+import { soundsLikeArtist, soundsLikeTitle } from "../utils/soundsLike";
 import { isQuotedFromAnswer } from "./answerEvidenceService";
 import {
   GEMINI_LIGHT_FALLBACK_MODEL,
@@ -215,8 +216,14 @@ function parseJudgeResponse(
 
   const claimsArtist = parsed.artistCorrect || parsed.fullArtistMatch;
   const claimsTitle = parsed.titleCorrect || parsed.fullTitleMatch;
+  const artistSound = soundsLikeArtist(
+    params.playerAnswer,
+    params.correctArtist,
+  );
+  const titleSound = soundsLikeTitle(params.playerAnswer, params.correctTitle);
   const artistCorrect =
     claimsArtist &&
+    artistSound !== "none" &&
     isQuotedFromAnswer(
       parsed.artistQuote,
       params.playerAnswer,
@@ -224,6 +231,7 @@ function parseJudgeResponse(
     );
   const titleCorrect =
     claimsTitle &&
+    titleSound !== "none" &&
     isQuotedFromAnswer(
       parsed.titleQuote,
       params.playerAnswer,
@@ -243,7 +251,9 @@ function parseJudgeResponse(
       artistCorrect &&
       titleCorrect &&
       parsed.fullArtistMatch &&
-      parsed.fullTitleMatch,
+      parsed.fullTitleMatch &&
+      artistSound === "full" &&
+      titleSound === "full",
     reason:
       rejectedQuotes.length > 0
         ? `Rejected quote: ${rejectedQuotes.join(", ")}. ${parsed.reason}`

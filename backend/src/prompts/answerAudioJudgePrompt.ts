@@ -1,6 +1,6 @@
 export function buildAnswerAudioListenPrompt(): string {
   return `
-The attached audio clip is a player's spoken answer in a music quiz: usually an artist name and a song title, in Hungarian or English, often with a Hungarian accent.
+The attached audio clip is a player's spoken answer in a music quiz: usually an artist name and a song title, in Hungarian or English, often with a Hungarian accent. The name may be inside an everyday Hungarian sentence, for example with the words "szerintem", "valami", "talán" or "szám".
 
 Write down exactly what the player says.
 

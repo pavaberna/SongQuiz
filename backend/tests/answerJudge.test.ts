@@ -134,6 +134,35 @@ describe("judgeSongAnswer", () => {
     expect(calculateAnswerPoints(judged)).toBe(10);
   });
 
+  it.each([
+    ["nemi duali passzam", "Dua Lipa", "New Rules", "duali", "nemi", 10],
+    ["One Way Ticket Bonnie M-től.", "Eruption", "One Way Ticket", "Bonnie M-től", "One Way Ticket", 10],
+    ["House, Why Not?", "Groovehouse", "Hajnal", "House", "Why Not", 0],
+    ["a menam lozjor szav", "Eminem", "Lose Yourself", "a menam", "lozjor szav", 25],
+  ])(
+    "gives points in %j only for what sounds like %s - %s",
+    async (playerAnswer, correctArtist, correctTitle, artistQuote, titleQuote, points) => {
+      geminiReplies(
+        verdict({
+          artistQuote,
+          titleQuote,
+          artistCorrect: true,
+          titleCorrect: true,
+          fullArtistMatch: true,
+          fullTitleMatch: true,
+        }),
+      );
+
+      const judged = await judgeSongAnswer({
+        playerAnswer,
+        correctArtist,
+        correctTitle,
+      });
+
+      expect(calculateAnswerPoints(judged)).toBe(points);
+    },
+  );
+
   it("rejects an incomplete Gemini reply", async () => {
     geminiReplies({ artistCorrect: true });
 
@@ -151,7 +180,7 @@ describe("judgeSongAnswerFromAudio", () => {
   const params = {
     audio: Buffer.from("audio"),
     audioMimeType: "audio/webm",
-    transcript: "valami",
+    transcript: "fagylalt",
     correctArtist: "Republic",
     correctTitle: "Szállj el kismadár",
   };
@@ -176,7 +205,7 @@ describe("judgeSongAnswerFromAudio", () => {
   });
 
   it("does not judge the same words twice", async () => {
-    geminiReplies({ heardText: "Valami!" });
+    geminiReplies({ heardText: "Fagylalt!" });
 
     const judged = await judgeSongAnswerFromAudio(params);
 

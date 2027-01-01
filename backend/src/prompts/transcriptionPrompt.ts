@@ -29,7 +29,7 @@ const transcriptionPrompts: Record<
     player_count:
       "Song Quiz játékosszám. Lehetséges válaszok: egyedül, egy, ketten, kettő, hárman, három, négyen, négy, öten, öt, és így tovább húszig.",
     song_answer:
-      "Song Quiz megfejtés. A beszélő magyar vagy angol nyelvű előadót és dalcímet mondhat. Az idegen neveket és az angol dalcímeket az eredeti nyelvükön írd át. Ne alakítsd őket hasonló hangzású magyar szavakká vagy mondattá.",
+      "Song Quiz megfejtés. A beszélő magyarul beszél, de a magyar mondatban gyakran külföldi előadó vagy angol dalcím hangzik el, magyaros kiejtéssel. A köznapi szavakat magyarul írd le, például: szerintem, valami, talán, szám, fogalmam sincs, nem tudom, passz. Az előadók nevét és a dalcímeket az eredeti nyelvükön, a szokásos írásmódjukkal írd le, ne hasonló hangzású magyar szavakkal.",
     artist:
       "Song Quiz előadó. A beszélő egy zenei előadó, zenekar, rapper vagy DJ nevét mondja, magyart vagy külföldit. Az idegen neveket az eredeti írásmódjukkal írd le.",
     confirmation:

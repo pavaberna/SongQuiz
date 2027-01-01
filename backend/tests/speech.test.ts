@@ -25,12 +25,16 @@ describe("isPromptEcho", () => {
   it("recognises the model repeating its own prompt", () => {
     expect(isPromptEcho(prompt, prompt)).toBe(true);
     expect(
-      isPromptEcho("magyar vagy angol nyelvű előadót és dalcímet", prompt),
+      isPromptEcho("gyakran külföldi előadó vagy angol dalcím hangzik el", prompt),
     ).toBe(true);
   });
 
-  it("keeps a real answer", () => {
-    expect(isPromptEcho("Republic, Szállj el kismadár", prompt)).toBe(false);
+  it.each([
+    "Republic, Szállj el kismadár",
+    "Szerintem valami Dua Lipa szám.",
+    "Fogalmam sincs, nem tudom, passz.",
+  ])("keeps the real answer %j", (answer) => {
+    expect(isPromptEcho(answer, prompt)).toBe(false);
   });
 
   it.each(["hu", "en"] as const)("every %s prompt starts with Song Quiz", (language) => {

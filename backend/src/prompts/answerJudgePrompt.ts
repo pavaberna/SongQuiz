@@ -38,6 +38,7 @@ EVALUATION RULES:
 11. A correct title followed by the correct artist must receive exactly the same result as the correct artist followed by the correct title.
 12. Extra incorrect words or guesses do not cancel a correct artist or title that is also clearly present in the answer.
 13. Only the Correct Artist given above counts. Naming a different artist is wrong even if that artist also recorded, covered or sampled this song, shares a producer or members with the correct artist, or is often confused with it (for example "Boney M." for an Eruption song). Do not use your own knowledge of other versions to accept another artist. A phonetic attempt must sound like the Correct Artist itself, not like another artist.
+14. Everyday Hungarian words around the answer ("szerintem", "valami", "talán", "ez a", "szám", "dal") and distorted fragments of them are not attempts at the artist or the title. Do not map a leftover fragment to the artist or the title just because nothing else is left: most of the sounds must match. Example: Correct Artist "Dua Lipa", Correct Title "New Rules", Player's Answer "nemi duali passzam" (a misheard "valami Dua Lipa szám") -> artistCorrect=true, titleCorrect=false.
 
 ORDER-INDEPENDENT EXAMPLES:
 - Correct Artist: "Shakira", Correct Title: "Whenever, Wherever", Player's Answer: "Whenever Wherever, Shakira" -> artistCorrect=true, titleCorrect=true, fullArtistMatch=true, fullTitleMatch=true.

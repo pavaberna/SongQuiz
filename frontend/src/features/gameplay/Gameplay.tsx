@@ -761,7 +761,7 @@ export function Gameplay({
         settings={settings}
       />
 
-      <section className="song-fade-in flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-5 self-center py-6">
+      <section className="song-screen-content song-fade-in flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-5 self-center py-6">
         {phase !== "finished" && (
           <div className="flex w-full max-w-[480px] flex-col items-center gap-5">
             <div className="flex w-full items-center justify-between rounded-2xl border border-neutral-800 bg-neutral-950/75 px-5 py-3 shadow-[0_0_24px_rgba(217,70,239,0.14)] backdrop-blur">
